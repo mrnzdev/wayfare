@@ -23,6 +23,7 @@ import {
 import { Spinner } from "#/components/ui/spinner";
 import {
 	CheckoutSteps,
+	type Departure,
 	formatDate,
 	formatMoney,
 	Logo,
@@ -91,17 +92,17 @@ function TextField(
 
 export default function CheckoutPage({
 	detail,
+	departure: dep,
 	search,
 }: {
 	detail: TourDetail;
+	/** Checked by the route: it exists and has room for the group. */
+	departure: Departure;
 	search: CheckoutSearch;
 }) {
 	const navigate = useNavigate();
 	const id = useId();
 	const t = detail.tour;
-	const dep =
-		detail.departures.find((d) => d.id === search.salida) ||
-		detail.departures[0];
 	const { adultos: adults, menores: children } = search;
 	const total = dep.price * adults + detail.childPrice * children;
 	const travellers = [

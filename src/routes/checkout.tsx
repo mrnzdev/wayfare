@@ -1,4 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { hasRoom } from "#/components/wayfare";
 import { getTourDetail } from "#/data/tours";
 import CheckoutPage, { type CheckoutSearch } from "#/pages/CheckoutPage";
 
@@ -12,12 +13,27 @@ export const Route = createFileRoute("/checkout")({
 		adultos: count(s.adultos, 1, 2),
 		menores: count(s.menores, 0, 0),
 	}),
-	loaderDeps: ({ search }) => ({ tour: search.tour }),
+	loaderDeps: ({ search }) => search,
 	loader: ({ deps }) => {
 		// Without a tour there is nothing to check out: send people to choose one.
 		const detail = getTourDetail(deps.tour);
 		if (!detail) throw redirect({ to: "/salidas" });
-		return detail;
+		// An unknown, sold-out or too-small date (old or edited link): back to the tour to pick
+		// another, with the group kept. Dates without room for it show there as unavailable.
+		const people = deps.adultos + deps.menores;
+		const departure = detail.departures.find((d) => d.id === deps.salida);
+		if (
+			!departure ||
+			!hasRoom(departure, people) ||
+			people > detail.tour.groupSize
+		)
+			throw redirect({
+				to: "/tours/$slug",
+				params: { slug: detail.tour.id },
+				search: { personas: people, salida: departure?.id },
+				hash: "reservar",
+			});
+		return { detail, departure };
 	},
 	head: () => ({
 		meta: [
@@ -27,7 +43,7 @@ export const Route = createFileRoute("/checkout")({
 	}),
 	component: function Checkout() {
 		return (
-			<CheckoutPage detail={Route.useLoaderData()} search={Route.useSearch()} />
+			<CheckoutPage {...Route.useLoaderData()} search={Route.useSearch()} />
 		);
 	},
 });
