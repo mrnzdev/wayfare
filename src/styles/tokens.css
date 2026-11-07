@@ -1,0 +1,312 @@
+/* Generated from src/design/tokens.json by scripts/tokens.mjs — do not edit by hand. */
+
+/* Dark mode follows the OS unless <html data-theme> forces a theme; Tailwind's dark: variant matches both. */
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *) {
+      @slot;
+    }
+  }
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+}
+
+@theme {
+  --font-display: "Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif;
+  --font-sans: "Instrument Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-heading: var(--font-display);
+
+  --radius-sm: 6px;
+  --radius-md: 14px;
+  --radius-lg: 24px;
+  --radius-xl: 24px;
+  --radius-pill: 999px;
+
+  --text-display-xl: 88px;
+  --text-display-xl--line-height: 0.92;
+  --text-display-xl--font-weight: 800;
+  --text-display-xl--letter-spacing: -0.045em;
+  --text-display: 56px;
+  --text-display--line-height: 0.96;
+  --text-display--font-weight: 750;
+  --text-display--letter-spacing: -0.035em;
+  --text-h1: 40px;
+  --text-h1--line-height: 1.05;
+  --text-h1--font-weight: 700;
+  --text-h1--letter-spacing: -0.03em;
+  --text-h2: 28px;
+  --text-h2--line-height: 1.1;
+  --text-h2--font-weight: 700;
+  --text-h2--letter-spacing: -0.025em;
+  --text-h3: 22px;
+  --text-h3--line-height: 1.15;
+  --text-h3--font-weight: 700;
+  --text-h3--letter-spacing: -0.02em;
+  --text-body-lg: 18px;
+  --text-body-lg--line-height: 1.55;
+  --text-body-lg--font-weight: 400;
+  --text-body: 16px;
+  --text-body--line-height: 1.5;
+  --text-body--font-weight: 400;
+  --text-small: 14px;
+  --text-small--line-height: 1.45;
+  --text-small--font-weight: 400;
+  --text-label: 12px;
+  --text-label--line-height: 1.33;
+  --text-label--font-weight: 500;
+  --text-label--letter-spacing: 0.08em;
+
+  --spacing-control-sm: 40px;
+  --spacing-control-md: 48px;
+  --spacing-control-lg: 56px;
+  --spacing-header: 72px;
+  --spacing-aside: 400px;
+  --spacing-sidebar: 280px;
+  --container-page: 1200px;
+
+  --breakpoint-sm: 420px;
+  --breakpoint-md: 720px;
+  --breakpoint-lg: 1024px;
+
+  /* Overridden per theme below; declared here so shadow-raised / shadow-lift exist. */
+  --shadow-raised: 0 1px 0 rgba(22,19,15,0.06), 0 8px 24px -12px rgba(22,19,15,0.22);
+  --shadow-lift: 0 2px 0 rgba(22,19,15,0.05), 0 24px 48px -20px rgba(22,19,15,0.35);
+
+  --ease-wf: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-raised: var(--paper-raised);
+  --color-paper-sunk: var(--paper-sunk);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-brand: var(--brand);
+  --color-brand-press: var(--brand-press);
+  --color-on-brand: var(--on-brand);
+  --color-brand-text: var(--brand-text);
+  --color-citron: var(--citron);
+  --color-on-citron: var(--on-citron);
+  --color-lagoon: var(--lagoon);
+  --color-on-lagoon: var(--on-lagoon);
+  --color-sky: var(--sky);
+  --color-on-sky: var(--on-sky);
+  --color-lagoon-soft: var(--lagoon-soft);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-whatsapp: var(--whatsapp);
+  --color-on-whatsapp: var(--on-whatsapp);
+  --color-inverse: var(--inverse);
+  --color-on-inverse: var(--on-inverse);
+  --color-on-inverse-muted: var(--on-inverse-muted);
+  --color-inverse-line: var(--inverse-line);
+  --color-focus: var(--focus);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-24: 96px;
+  --radius-sm: 6px;
+  --radius-md: 14px;
+  --radius-lg: 24px;
+  --radius-pill: 999px;
+  --control-sm: 40px;
+  --control-md: 48px;
+  --control-lg: 56px;
+  --container: 1200px;
+  --gutter: 24px;
+  --gutter-sm: 16px;
+  --header-h: 72px;
+  --aside-w: 400px;
+  --sidebar-w: 280px;
+  --font-display: "Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif;
+  --font-sans: "Instrument Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  /* shadcn/ui semantic tokens → Wayfare palette */
+  --radius: var(--radius-md);
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--paper-raised);
+  --card-foreground: var(--ink);
+  --popover: var(--paper-raised);
+  --popover-foreground: var(--ink);
+  --primary: var(--brand);
+  --primary-foreground: var(--on-brand);
+  --secondary: var(--ink);
+  --secondary-foreground: var(--paper);
+  --muted: var(--paper-sunk);
+  --muted-foreground: var(--ink-muted);
+  --accent: var(--paper-sunk);
+  --accent-foreground: var(--ink);
+  --destructive: var(--danger);
+  --border: var(--line);
+  --input: var(--ink-muted);
+  --ring: var(--focus);
+  --chart-1: var(--brand);
+  --chart-2: var(--lagoon);
+  --chart-3: var(--citron);
+  --chart-4: var(--sky);
+  --chart-5: var(--ink-muted);
+  --sidebar: var(--paper-raised);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: var(--on-brand);
+  --sidebar-accent: var(--paper-sunk);
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--focus);
+}
+:root, [data-theme="light"] {
+  color-scheme: light;
+  --paper: #f4f0e8;
+  --paper-raised: #fffdf8;
+  --paper-sunk: #e9e3d7;
+  --ink: #16130f;
+  --ink-muted: #5e574e;
+  --line: #d9d1c3;
+  --line-strong: #16130f;
+  --brand: #ff4f2b;
+  --brand-press: #e8401e;
+  --on-brand: #16130f;
+  --brand-text: #c72e0e;
+  --citron: #d4f04a;
+  --on-citron: #16130f;
+  --lagoon: #0e6e66;
+  --on-lagoon: #fffdf8;
+  --sky: #bcd9ee;
+  --on-sky: #16130f;
+  --lagoon-soft: #d5ebe7;
+  --warning-soft: #fbe9c4;
+  --danger: #b0123f;
+  --danger-soft: #fbe1e6;
+  --whatsapp: #25d366;
+  --on-whatsapp: #0b2a17;
+  --inverse: #16130f;
+  --on-inverse: #f4f0e8;
+  --on-inverse-muted: #b3ab9f;
+  --inverse-line: #3a352f;
+  --focus: #16130f;
+  --shadow-raised: 0 1px 0 rgba(22,19,15,0.06), 0 8px 24px -12px rgba(22,19,15,0.22);
+  --shadow-lift: 0 2px 0 rgba(22,19,15,0.05), 0 24px 48px -20px rgba(22,19,15,0.35);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #121110;
+    --paper-raised: #1c1a18;
+    --paper-sunk: #0b0a09;
+    --ink: #f2ede4;
+    --ink-muted: #a69e92;
+    --line: #2e2b27;
+    --line-strong: #f2ede4;
+    --brand: #ff5a38;
+    --brand-press: #ff7350;
+    --on-brand: #16130f;
+    --brand-text: #ff7a5c;
+    --citron: #d4f04a;
+    --on-citron: #16130f;
+    --lagoon: #3fb8a9;
+    --on-lagoon: #0b0a09;
+    --sky: #2b4a63;
+    --on-sky: #f2ede4;
+    --lagoon-soft: #10302c;
+    --warning-soft: #3a2c10;
+    --danger: #ff8fa8;
+    --danger-soft: #3b1520;
+    --whatsapp: #25d366;
+    --on-whatsapp: #0b2a17;
+    --inverse: #0b0a09;
+    --on-inverse: #f2ede4;
+    --on-inverse-muted: #a69e92;
+    --inverse-line: #2e2b27;
+    --focus: #d4f04a;
+    --shadow-raised: 0 1px 0 rgba(0,0,0,0.4), 0 8px 24px -12px rgba(0,0,0,0.7);
+    --shadow-lift: 0 2px 0 rgba(0,0,0,0.4), 0 24px 48px -20px rgba(0,0,0,0.8);
+  }
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #121110;
+  --paper-raised: #1c1a18;
+  --paper-sunk: #0b0a09;
+  --ink: #f2ede4;
+  --ink-muted: #a69e92;
+  --line: #2e2b27;
+  --line-strong: #f2ede4;
+  --brand: #ff5a38;
+  --brand-press: #ff7350;
+  --on-brand: #16130f;
+  --brand-text: #ff7a5c;
+  --citron: #d4f04a;
+  --on-citron: #16130f;
+  --lagoon: #3fb8a9;
+  --on-lagoon: #0b0a09;
+  --sky: #2b4a63;
+  --on-sky: #f2ede4;
+  --lagoon-soft: #10302c;
+  --warning-soft: #3a2c10;
+  --danger: #ff8fa8;
+  --danger-soft: #3b1520;
+  --whatsapp: #25d366;
+  --on-whatsapp: #0b2a17;
+  --inverse: #0b0a09;
+  --on-inverse: #f2ede4;
+  --on-inverse-muted: #a69e92;
+  --inverse-line: #2e2b27;
+  --focus: #d4f04a;
+  --shadow-raised: 0 1px 0 rgba(0,0,0,0.4), 0 8px 24px -12px rgba(0,0,0,0.7);
+  --shadow-lift: 0 2px 0 rgba(0,0,0,0.4), 0 24px 48px -20px rgba(0,0,0,0.8);
+}
+@media (max-width: 719.98px) {
+  :root {
+    --text-display-xl: 48px;
+    --text-display: 40px;
+    --text-h1: 32px;
+    --text-h2: 24px;
+  }
+}

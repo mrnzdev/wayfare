@@ -1,0 +1,336 @@
+import { useNavigate } from "@tanstack/react-router";
+import { ExternalLink, Heart, MapPin, Share2 } from "lucide-react";
+import { useState } from "react";
+import {
+	Aside,
+	Eyebrow,
+	Grid,
+	H1,
+	H3,
+	Lead,
+	Rail,
+	Section,
+	SectionHeader,
+	Split,
+	Stack,
+} from "#/components/page";
+import { badge, Page, TourCardFor } from "#/components/site";
+import {
+	Accordion,
+	AccordionContent,
+	AccordionItem,
+	AccordionTrigger,
+} from "#/components/ui/accordion";
+import { Badge } from "#/components/ui/badge";
+import {
+	Breadcrumb,
+	BreadcrumbItem,
+	BreadcrumbLink,
+	BreadcrumbList,
+	BreadcrumbPage,
+	BreadcrumbSeparator,
+} from "#/components/ui/breadcrumb";
+import { Button } from "#/components/ui/button";
+import { Card } from "#/components/ui/card";
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+} from "#/components/ui/tooltip";
+import {
+	BookingPanel,
+	Gallery,
+	Icon,
+	Includes,
+	Itinerary,
+	ReviewCard,
+	RouteMap,
+	StickyBookingBar,
+	WfLink,
+} from "#/components/wayfare";
+import { AGENCY } from "#/data/agency";
+import { related, type TourDetail } from "#/data/tours";
+
+const MONTHS = [
+	{ value: "2027-03", label: "Marzo" },
+	{ value: "2027-04", label: "Abril" },
+	{ value: "2027-05", label: "Mayo" },
+	{ value: "any", label: "Cualquier mes" },
+];
+
+export type TourSearch = { salida?: string; personas?: number };
+
+export default function TourPage({
+	detail,
+	search,
+}: {
+	detail: TourDetail;
+	search?: TourSearch;
+}) {
+	const navigate = useNavigate();
+	const t = detail.tour;
+	const soldOut = detail.departures.every((d) => d.status === "soldout");
+	const [act, setAct] = useState(1);
+	const [saved, setSaved] = useState(false);
+	const firstDay = detail.itinerary.findIndex((d) => d.stop === act);
+	const more = related(t);
+	const share = () => {
+		const data = { title: t.title, url: window.location.href };
+		if (navigator.share) navigator.share(data).catch(() => {});
+		else navigator.clipboard?.writeText(data.url);
+	};
+	const inlineLink =
+		"inline-flex items-center gap-1 rounded-sm text-small font-semibold text-foreground underline decoration-line-strong underline-offset-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+	const iconAction = (
+		label: string,
+		icon: React.ReactNode,
+		props: React.ComponentProps<typeof Button>,
+	) => (
+		<Tooltip>
+			<TooltipTrigger
+				render={
+					<Button variant="ghost" size="icon" aria-label={label} {...props} />
+				}
+			>
+				{icon}
+			</TooltipTrigger>
+			<TooltipContent>{label}</TooltipContent>
+		</Tooltip>
+	);
+	return (
+		// Room at the bottom for the sticky booking bar below desktop.
+		<Page
+			current="salidas"
+			mainClass="max-lg:pb-[calc(var(--spacing)*24+var(--spacing-control-md))]"
+		>
+			<div className="container-page">
+				<Breadcrumb aria-label="Ubicación">
+					<BreadcrumbList>
+						<BreadcrumbItem>
+							<BreadcrumbLink render={<WfLink href="/" />}>
+								Inicio
+							</BreadcrumbLink>
+						</BreadcrumbItem>
+						<BreadcrumbSeparator>/</BreadcrumbSeparator>
+						<BreadcrumbItem>
+							<BreadcrumbLink
+								render={
+									<WfLink
+										href={`/salidas?region=${encodeURIComponent(t.region)}`}
+									/>
+								}
+							>
+								{t.region}
+							</BreadcrumbLink>
+						</BreadcrumbItem>
+						<BreadcrumbSeparator>/</BreadcrumbSeparator>
+						<BreadcrumbItem>
+							<BreadcrumbPage>{t.title}</BreadcrumbPage>
+						</BreadcrumbItem>
+					</BreadcrumbList>
+				</Breadcrumb>
+				<Gallery
+					title={t.title}
+					photos={detail.photos.map((p) => ({
+						src: p.src,
+						thumb: p.thumb,
+						alt: p.alt,
+						credit: (
+							<>
+								Foto:{" "}
+								<a
+									href={p.credit.page}
+									target="_blank"
+									rel="noopener noreferrer"
+								>
+									{p.credit.artist}
+								</a>{" "}
+								·{" "}
+								<a
+									href={p.credit.licenseUrl}
+									target="_blank"
+									rel="noopener noreferrer"
+								>
+									{p.credit.license}
+								</a>
+							</>
+						),
+					}))}
+				/>
+				<div className="mt-8 flex flex-wrap items-end justify-between gap-4">
+					<div className="flex flex-col gap-2">
+						<Eyebrow>
+							{t.place} · {t.coords}
+						</Eyebrow>
+						<H1 className="max-w-[16ch]">{t.title}</H1>
+						<div className="mt-2 flex flex-wrap items-center gap-2">
+							{soldOut ? (
+								<Badge variant="outline">Agotado</Badge>
+							) : (
+								badge(t.badge)
+							)}
+							<a className={`${inlineLink} ml-2`} href="#opiniones">
+								★ {t.rating.replace(".", ",")} · {t.reviews} opiniones
+							</a>
+						</div>
+					</div>
+					<div className="flex gap-2">
+						{iconAction("Compartir", <Share2 className="size-5" />, {
+							onClick: share,
+						})}
+						{iconAction(
+							"Guardar en favoritos",
+							<Heart className={saved ? "size-5 fill-current" : "size-5"} />,
+							{ "aria-pressed": saved, onClick: () => setSaved(!saved) },
+						)}
+					</div>
+				</div>
+				<ul
+					aria-label="Datos del tour"
+					className="mt-6 flex flex-wrap gap-x-8 gap-y-3 border-y py-4"
+				>
+					{detail.facts.map((f) => (
+						<li key={f.icon} className="flex items-center gap-2">
+							<Icon name={f.icon} className="size-5 text-muted-foreground" />
+							{f.text}
+						</li>
+					))}
+				</ul>
+				<Split>
+					<Stack>
+						<Lead className="text-foreground">{detail.intro}</Lead>
+						<section aria-labelledby="rec-h" className="flex flex-col gap-6">
+							<H3 id="rec-h">Recorrido</H3>
+							<RouteMap
+								stops={detail.stops}
+								active={act}
+								onStopSelect={setAct}
+								height={340}
+							/>
+							<Itinerary
+								days={detail.itinerary.map((d, i) => ({
+									...d,
+									active: i === firstDay,
+								}))}
+							/>
+						</section>
+						<section aria-labelledby="inc-h" className="flex flex-col gap-6">
+							<H3 id="inc-h">Qué incluye</H3>
+							<Includes included={detail.included} excluded={detail.excluded} />
+						</section>
+						<section aria-labelledby="meet-h" className="flex flex-col gap-6">
+							<H3 id="meet-h">Punto de encuentro</H3>
+							<Card className="flex-row gap-4 px-6">
+								<MapPin
+									className="mt-0.5 size-6 shrink-0 text-muted-foreground"
+									aria-hidden
+								/>
+								<div>
+									<strong className="block font-semibold">
+										{detail.meeting.title}
+									</strong>
+									<p className="mt-1 text-muted-foreground">
+										{detail.meeting.text}
+									</p>
+									<a
+										className={`${inlineLink} mt-3`}
+										href="https://maps.google.com/?q=Terminal+Tres+Cruces+Montevideo"
+										target="_blank"
+										rel="noopener noreferrer"
+									>
+										Abrir en el mapa
+										<ExternalLink className="size-4" aria-hidden />
+									</a>
+								</div>
+							</Card>
+						</section>
+						<section aria-labelledby="faq-h" className="flex flex-col gap-6">
+							<H3 id="faq-h">Preguntas frecuentes</H3>
+							<Accordion>
+								{detail.faq.map((q) => (
+									<AccordionItem key={q.title} value={q.title}>
+										<AccordionTrigger>{q.title}</AccordionTrigger>
+										<AccordionContent>{q.content}</AccordionContent>
+									</AccordionItem>
+								))}
+							</Accordion>
+						</section>
+						<section
+							id="opiniones"
+							aria-labelledby="op-h"
+							className="flex scroll-mt-6 flex-col gap-6"
+						>
+							<div className="flex flex-col gap-2">
+								<H3 id="op-h">Opiniones</H3>
+								<p className="flex items-baseline gap-2">
+									<b className="font-display text-h1">
+										{t.rating.replace(".", ",")}
+									</b>
+									<span className="text-muted-foreground">
+										de 5 · {t.reviews} opiniones
+									</span>
+								</p>
+							</div>
+							<Grid two>
+								{detail.reviews.map((r) => (
+									<ReviewCard key={r.name} {...r} />
+								))}
+							</Grid>
+						</section>
+					</Stack>
+					<Aside id="reservar" aria-label="Reserva" className="scroll-mt-6">
+						<BookingPanel
+							tourName={t.title}
+							priceFrom={t.price}
+							installments={detail.installments}
+							childPrice={detail.childPrice}
+							whatsapp={AGENCY.whatsapp}
+							departures={detail.departures}
+							defaultDeparture={search?.salida}
+							defaultAdults={search?.personas}
+							waitingCount={detail.waitingCount}
+							alternativesHref="#parecidas"
+							months={MONTHS}
+							onJoin={() => new Promise((r) => setTimeout(r, 600))}
+							onReserve={(r) =>
+								navigate({
+									to: "/checkout",
+									search: {
+										tour: t.id,
+										salida: r.departure.id,
+										adultos: r.adults,
+										menores: r.children,
+									},
+								})
+							}
+						/>
+					</Aside>
+				</Split>
+				{more.length ? (
+					<Section id="parecidas" aria-labelledby="more-h">
+						<SectionHeader
+							id="more-h"
+							title={
+								soldOut
+									? "Salidas parecidas con lugar"
+									: "También te puede gustar"
+							}
+						/>
+						<Rail>
+							{more.map((x) => (
+								<TourCardFor key={x.id} tour={x} />
+							))}
+						</Rail>
+					</Section>
+				) : null}
+				<StickyBookingBar
+					priceFrom={t.price}
+					note={soldOut ? "agotado" : undefined}
+					whatsapp={AGENCY.whatsapp}
+					message={`Hola, quiero consultar por ${t.title}.`}
+					cta={{ label: soldOut ? "Avisame" : "Ver fechas", href: "#reservar" }}
+				/>
+			</div>
+		</Page>
+	);
+}

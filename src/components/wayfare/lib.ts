@@ -1,0 +1,67 @@
+export type Currency = "USD" | "UYU";
+
+// A departure can take a group of n: not sold out, and enough spots left (no count means plenty).
+export function hasRoom(d: { status?: string; spotsLeft?: number }, n: number) {
+	return (
+		d.status !== "soldout" && (d.spotsLeft ?? Number.POSITIVE_INFINITY) >= n
+	);
+}
+
+// Uruguayan conventions: U$S for dollars, $ for pesos, dot as thousands separator.
+export function formatMoney(n: number | string, currency?: Currency) {
+	if (typeof n !== "number") return n;
+	return (
+		(currency === "UYU" ? "$ " : "U$S ") +
+		String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ".")
+	);
+}
+
+const dateFmt = new Intl.DateTimeFormat("es-UY", {
+	weekday: "short",
+	day: "numeric",
+	month: "short",
+});
+export function formatDate(iso: string) {
+	const [y, m, d] = iso.split("-").map(Number);
+	return dateFmt.format(new Date(y, m - 1, d)).replace(/[.,]/g, "");
+}
+
+export const isoToDate = (iso: string) => {
+	const [y, m, d] = iso.split("-").map(Number);
+	return new Date(y, m - 1, d);
+};
+export const dateToIso = (d: Date) =>
+	`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+const shortFmt = new Intl.DateTimeFormat("es-UY", {
+	day: "numeric",
+	month: "short",
+});
+/** "2–6 ene", "28 ene – 3 feb", or one day ("8 ene"). */
+export function formatRange(from: string, to?: string) {
+	return shortFmt
+		.formatRange(isoToDate(from), isoToDate(to || from))
+		.replace(/\./g, "")
+		.replace(/ de /g, " ")
+		.replace(/\s*–\s*/, " – "); // Intl uses thin spaces, which vary by ICU version
+}
+
+export function plural(n: number, one: string, many: string) {
+	return `${n} ${n === 1 ? one : many}`;
+}
+
+export function decimal(n: number | string) {
+	return String(n).replace(".", ",");
+}
+
+// Accent- and case-insensitive text for matching ("jose ignacio" finds "José Ignacio").
+export function normalize(s?: string) {
+	return String(s || "")
+		.normalize("NFD")
+		.replace(/[̀-ͯ]/g, "")
+		.toLowerCase();
+}
+
+export function waHref(phone?: string, message?: string) {
+	return `https://wa.me/${String(phone || "").replace(/\D/g, "")}${message ? `?text=${encodeURIComponent(message)}` : ""}`;
+}

@@ -1,0 +1,412 @@
+import { useNavigate } from "@tanstack/react-router";
+import { ArrowRight, Clock, Lock, TriangleAlert } from "lucide-react";
+import { type ReactNode, useId, useState } from "react";
+import { Aside, H1, H3, Split } from "#/components/page";
+import { Alert, AlertDescription, AlertTitle } from "#/components/ui/alert";
+import { Button } from "#/components/ui/button";
+import { Checkbox } from "#/components/ui/checkbox";
+import {
+	Field,
+	FieldDescription,
+	FieldError,
+	FieldGroup,
+	FieldLabel,
+} from "#/components/ui/field";
+import { Input } from "#/components/ui/input";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "#/components/ui/select";
+import { Spinner } from "#/components/ui/spinner";
+import {
+	CheckoutSteps,
+	formatDate,
+	formatMoney,
+	Logo,
+	OrderSummary,
+	PaymentOptions,
+	plural,
+	waHref,
+} from "#/components/wayfare";
+import { AGENCY } from "#/data/agency";
+import { PHOTOS } from "#/data/photos";
+import type { TourDetail } from "#/data/tours";
+
+export type CheckoutSearch = {
+	tour: string;
+	salida: string;
+	adultos: number;
+	menores: number;
+};
+
+const INSTALLMENTS = [1, 3, 6];
+const DOCS = [
+	{ value: "ci", label: "Cédula uruguaya" },
+	{ value: "dni", label: "DNI argentino" },
+	{ value: "rg", label: "RG / CPF (Brasil)" },
+	{ value: "pas", label: "Pasaporte" },
+];
+
+// Label + input + hint + error, wired with ids for screen readers.
+function TextField(
+	p: {
+		label: string;
+		error?: string;
+		hint?: ReactNode;
+		optional?: boolean;
+	} & React.ComponentProps<"input">,
+) {
+	const { label, error, hint, optional, ...input } = p;
+	const id = useId();
+	const desc = [error && `${id}-e`, hint && `${id}-h`]
+		.filter(Boolean)
+		.join(" ");
+	return (
+		<Field data-invalid={!!error}>
+			<FieldLabel htmlFor={id} className="w-full justify-between">
+				{label}
+				{optional ? (
+					<span className="font-normal text-muted-foreground">Opcional</span>
+				) : null}
+			</FieldLabel>
+			<Input
+				id={id}
+				aria-invalid={!!error || undefined}
+				aria-describedby={desc || undefined}
+				{...input}
+			/>
+			{error ? (
+				<FieldError id={`${id}-e`}>
+					<TriangleAlert className="mt-0.5 size-4 shrink-0" />
+					{error}
+				</FieldError>
+			) : null}
+			{hint ? <FieldDescription id={`${id}-h`}>{hint}</FieldDescription> : null}
+		</Field>
+	);
+}
+
+export default function CheckoutPage({
+	detail,
+	search,
+}: {
+	detail: TourDetail;
+	search: CheckoutSearch;
+}) {
+	const navigate = useNavigate();
+	const id = useId();
+	const t = detail.tour;
+	const dep =
+		detail.departures.find((d) => d.id === search.salida) ||
+		detail.departures[0];
+	const { adultos: adults, menores: children } = search;
+	const total = dep.price * adults + detail.childPrice * children;
+	const travellers = [
+		plural(adults, "adulto", "adultos"),
+		children ? plural(children, "menor", "menores") : "",
+	]
+		.filter(Boolean)
+		.join(", ");
+	const companions = adults + children - 1;
+	const [pay, setPay] = useState("card");
+	const [installments, setInstallments] = useState("6");
+	const [terms, setTerms] = useState(false);
+	const [errors, setErrors] = useState<{
+		name?: string;
+		email?: string;
+		terms?: string;
+	}>({});
+	const [busy, setBusy] = useState(false);
+	const dates = `${formatDate(dep.date)}${dep.endDate ? ` – ${formatDate(dep.endDate)}` : ""}`;
+	const installmentItems = INSTALLMENTS.map((n) => ({
+		value: String(n),
+		label:
+			n === 1
+				? `1 pago de ${formatMoney(total)}`
+				: `${n} cuotas${n === 6 ? " sin recargo" : ""} de ${formatMoney(total / n)}`,
+	}));
+
+	function submit(e: React.FormEvent<HTMLFormElement>) {
+		e.preventDefault();
+		if (busy) return;
+		const form = e.currentTarget;
+		const el = (n: string) => form.elements.namedItem(n) as HTMLInputElement;
+		const next: typeof errors = {};
+		if (!el("name").value.trim()) next.name = "Escribí tu nombre y apellido.";
+		if (!/^\S+@\S+\.\S+$/.test(el("email").value))
+			next.email = "Revisá el email: debe tener el formato nombre@dominio.com.";
+		if (!terms)
+			next.terms = "Necesitamos que aceptes las condiciones para confirmar.";
+		setErrors(next);
+		const first = Object.keys(next)[0];
+		if (first) {
+			if (first === "terms") document.getElementById(`${id}-terms`)?.focus();
+			else el(first).focus();
+			return;
+		}
+		setBusy(true);
+		// ponytail: no backend yet — the booking code is generated here; the API will return the real one.
+		const code = `WF-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+		navigate({
+			to: "/confirmacion",
+			search: {
+				...search,
+				codigo: code,
+				nombre: el("name").value.trim().split(/\s+/)[0],
+				email: el("email").value.trim(),
+				pago: pay,
+				cuotas: pay === "card" ? Number(installments) : undefined,
+			},
+		});
+	}
+
+	return (
+		<>
+			<header className="border-b bg-background">
+				<div className="container-page flex h-header items-center gap-6">
+					<Logo size={24} name={AGENCY.name} />
+					<span className="type-label ml-auto inline-flex items-center gap-2 text-muted-foreground">
+						<Lock className="size-4" aria-hidden />
+						Pago seguro
+					</span>
+				</div>
+			</header>
+			<main id="main" className="pb-16 md:pb-24">
+				<div className="container-page">
+					<CheckoutSteps
+						className="mt-8"
+						steps={["Fecha y viajeros", "Tus datos", "Pago"]}
+						current={1}
+						onStepClick={() =>
+							navigate({
+								to: "/tours/$slug",
+								params: { slug: t.id },
+								hash: "reservar",
+							})
+						}
+					/>
+					<H1 className="mt-8">Completá tus datos</H1>
+					<Split className="mt-8">
+						<form
+							className="flex min-w-0 flex-col gap-12"
+							noValidate
+							onSubmit={submit}
+						>
+							<Alert>
+								<Clock />
+								<AlertTitle>Te guardamos los lugares por 30 minutos</AlertTitle>
+								<AlertDescription>
+									Si no terminás antes, se liberan para otras personas.
+								</AlertDescription>
+							</Alert>
+							<section aria-labelledby="v1-h" className="flex flex-col gap-6">
+								<H3 id="v1-h">Viajero principal</H3>
+								<FieldGroup className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-6">
+									<TextField
+										label="Nombre y apellido"
+										name="name"
+										autoComplete="name"
+										error={errors.name}
+									/>
+									<TextField
+										label="Email"
+										name="email"
+										type="email"
+										autoComplete="email"
+										error={errors.email}
+										hint="Te mandamos ahí la confirmación."
+									/>
+									<TextField
+										label="Celular"
+										name="tel"
+										type="tel"
+										inputMode="tel"
+										autoComplete="tel"
+										placeholder="+598 99 123 456"
+										optional
+										hint="Para avisos el día del viaje por WhatsApp."
+									/>
+									<Field>
+										<FieldLabel id={`${id}-doctype`}>Documento</FieldLabel>
+										<Select items={DOCS} defaultValue="ci" name="doctype">
+											<SelectTrigger
+												aria-labelledby={`${id}-doctype`}
+												className="w-full"
+											>
+												<SelectValue />
+											</SelectTrigger>
+											<SelectContent>
+												{DOCS.map((d) => (
+													<SelectItem key={d.value} value={d.value}>
+														{d.label}
+													</SelectItem>
+												))}
+											</SelectContent>
+										</Select>
+									</Field>
+									<TextField
+										label="Número de documento"
+										name="doc"
+										inputMode="numeric"
+										hint="Lo pide el seguro de viaje."
+									/>
+								</FieldGroup>
+							</section>
+							{Array.from({ length: companions }, (_, i) => i + 1).map((n) => (
+								<section
+									key={`companion-${n}`}
+									aria-labelledby={`v${n + 1}-h`}
+									className="flex flex-col gap-6"
+								>
+									<H3 id={`v${n + 1}-h`}>
+										{companions === 1 ? "Acompañante" : `Acompañante ${n}`}
+									</H3>
+									<FieldGroup className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-6">
+										<TextField
+											label="Nombre y apellido"
+											name={`name${n + 1}`}
+										/>
+										<TextField
+											label="Número de documento"
+											name={`doc${n + 1}`}
+											inputMode="numeric"
+										/>
+									</FieldGroup>
+								</section>
+							))}
+							<section aria-labelledby="pay-h" className="flex flex-col gap-6">
+								<H3 id="pay-h">Pago</H3>
+								<PaymentOptions
+									value={pay}
+									onChange={setPay}
+									details={{
+										card: (
+											<Field>
+												<FieldLabel id={`${id}-cuotas`}>Cuotas</FieldLabel>
+												<Select
+													items={installmentItems}
+													value={installments}
+													onValueChange={(v) =>
+														v && setInstallments(v as string)
+													}
+												>
+													<SelectTrigger
+														aria-labelledby={`${id}-cuotas`}
+														className="w-full"
+													>
+														<SelectValue />
+													</SelectTrigger>
+													<SelectContent>
+														{installmentItems.map((x) => (
+															<SelectItem key={x.value} value={x.value}>
+																{x.label}
+															</SelectItem>
+														))}
+													</SelectContent>
+												</Select>
+											</Field>
+										),
+										transfer: (
+											<p className="text-small text-muted-foreground">
+												Al confirmar te mostramos los datos de la cuenta.
+											</p>
+										),
+									}}
+								/>
+							</section>
+							<div className="flex flex-col gap-4">
+								<Field orientation="horizontal" data-invalid={!!errors.terms}>
+									<Checkbox
+										id={`${id}-terms`}
+										checked={terms}
+										onCheckedChange={(v) => setTerms(v === true)}
+										aria-invalid={!!errors.terms || undefined}
+										aria-describedby={
+											errors.terms ? `${id}-terms-e` : undefined
+										}
+									/>
+									<FieldLabel
+										htmlFor={`${id}-terms`}
+										className="text-body font-normal"
+									>
+										<span>
+											Acepto las <strong>condiciones generales</strong> y la
+											política de cancelación
+										</span>
+									</FieldLabel>
+								</Field>
+								{errors.terms ? (
+									<FieldError id={`${id}-terms-e`} className="pl-8">
+										<TriangleAlert className="mt-0.5 size-4 shrink-0" />
+										{errors.terms}
+									</FieldError>
+								) : null}
+								{/* aria-disabled (not disabled) while busy keeps focus on the button. */}
+								<Button
+									type="submit"
+									size="lg"
+									className="w-full"
+									aria-busy={busy || undefined}
+									aria-disabled={busy || undefined}
+								>
+									{busy ? <Spinner data-icon="inline-start" /> : null}
+									Confirmar reserva
+									{busy ? null : <ArrowRight data-icon="inline-end" />}
+								</Button>
+								<p className="text-center text-small text-muted-foreground">
+									No se cobra nada hasta que confirmemos la salida.{" "}
+									<a
+										className="rounded-sm font-semibold text-foreground underline decoration-line-strong underline-offset-3"
+										href={waHref(
+											AGENCY.whatsapp,
+											`Hola, tengo una duda con mi reserva de ${t.title}.`,
+										)}
+										target="_blank"
+										rel="noopener noreferrer"
+									>
+										¿Dudas? Escribinos por WhatsApp
+									</a>
+								</p>
+							</div>
+						</form>
+						{/* Summary first on phones and tablets, so the trip is confirmed before the form */}
+						<Aside
+							aria-label="Resumen de la reserva"
+							className="max-lg:-order-1"
+						>
+							<OrderSummary
+								title={t.title}
+								place={t.place}
+								tone={t.tone}
+								image={PHOTOS[t.id]?.[0].thumb}
+								rows={[
+									{ icon: "calendar", label: "Fechas", value: dates },
+									{ icon: "users", label: "Viajeros", value: travellers },
+								]}
+								lines={[
+									{
+										label: `${plural(adults, "adulto", "adultos")} × ${formatMoney(dep.price)}`,
+										amount: dep.price * adults,
+									},
+									...(children
+										? [
+												{
+													label: `${plural(children, "menor", "menores")} × ${formatMoney(detail.childPrice)}`,
+													amount: detail.childPrice * children,
+												},
+											]
+										: []),
+								]}
+								total={total}
+								note="Cancelás sin costo hasta 15 días antes."
+							/>
+						</Aside>
+					</Split>
+				</div>
+			</main>
+		</>
+	);
+}

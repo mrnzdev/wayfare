@@ -1,0 +1,80 @@
+# Wayfare — tours por Uruguay
+
+Sitio para agencias de turismo uruguayas, construido sobre el design system **Wayfare**.
+TanStack Start (React 19, SSR) desplegado en Cloudflare Workers. Por ahora usa datos de ejemplo; el backend viene después.
+
+## Comandos
+
+```bash
+pnpm dev        # http://localhost:3000 (genera tokens.css y arranca Vite)
+pnpm test       # tests de la lógica de búsqueda y formatos (node --test)
+pnpm typecheck  # TypeScript estricto
+pnpm check      # Biome: formato + lint
+pnpm build      # build de producción para Workers
+pnpm deploy     # build + wrangler deploy
+```
+
+## Estructura
+
+```
+src/
+  design/tokens.json        Fuente única de tokens (exportada del design system)
+  styles/app.css            Tailwind v4 + shadcn + utilidades Wayfare (container-page, type-label)
+  styles/tokens.css         Generado: @theme de Tailwind, paleta Wayfare y variables de shadcn
+  components/ui/            Componentes shadcn/ui (Base UI), con el estilo Wayfare. Son nuestros: se editan acá
+  components/wayfare/       Bloques de la agencia armados con components/ui (TourCard, BookingPanel, SearchBar, TourMap…)
+  components/page.tsx       Layout de página: Section, H1–H4, Grid, Rail, Split, Aside, Stack
+  components/site.tsx       Header/footer de la agencia, links con el router
+  pages/                    Una página por pantalla (Home, Salidas, Tour, Checkout, …)
+  routes/                   Rutas finas: validan la URL, cargan datos y renderizan la página
+  lib/utils.ts              cn() configurado con la escala tipográfica y tamaños de Wayfare
+  lib/search.ts             Filtros, URL ↔ filtros y reglas de búsqueda (puro, con tests)
+  data/                     Datos de ejemplo con la forma que devolverá el backend
+scripts/tokens.mjs          tokens.json → src/styles/tokens.css
+```
+
+## Componentes (shadcn/ui)
+
+- Agregar un componente: `pnpm exec shadcn add <nombre>`; después ajustarlo al estilo Wayfare en `components/ui/` (alturas `h-control-*`, `rounded-pill`/`rounded-md`, foco `focus-visible:outline-2 … outline-ring`, textos en español).
+- Importar `cn` desde `#/lib/utils`, nunca desde `"cn"`: el de utils conoce `text-small`, `text-h2`, `shadow-raised`, etc.
+- `/sistema` muestra todos los componentes en claro y oscuro: es la referencia de uso.
+- Links con forma de botón: `ButtonLink` (`components/wayfare/link.tsx`).
+
+## Rutas
+
+| Ruta | Página |
+|---|---|
+| `/` | Home |
+| `/salidas` | Búsqueda con filtros y mapa. El estado vive en la URL (`?tipo=playa&vista=mapa`). Fechas: `?mes=2027-01` o `?desde=2027-01-02&hasta=2027-01-06` (el viaje entero tiene que entrar) |
+| `/tours/$slug` | Detalle del tour; si todas las fechas están agotadas muestra la lista de espera |
+| `/checkout?tour=…&salida=…&adultos=…&menores=…` | Datos y pago; sin tour redirige a `/salidas` |
+| `/confirmacion?…&codigo=…` | Reserva confirmada, con archivo .ics para el calendario |
+| `/mis-viajes` (`?vacio=1` para el estado vacío) | Reservas del viajero |
+| `/creditos` | Autoría y licencia de cada foto |
+| `/sistema` | Sistema de diseño (componentes, colores, tipografía), sin indexar |
+| cualquier otra | 404 con búsqueda y tours sugeridos (responde HTTP 404) |
+
+## Convenciones
+
+- **El design system manda.** Los componentes replican el design system tal cual; los cambios de diseño se hacen ahí primero y se traen acá. Respetar las *Consistency rules* del design system (escala de espaciado, tipografía, alturas de controles, contenedor único).
+- **Links:** los componentes usan `WfLink`; el sitio inyecta `AppLink`, que navega con el router para rutas internas.
+- **Temas:** claro por defecto, oscuro según el sistema operativo (`prefers-color-scheme`), o forzado con `data-theme` en `<html>`.
+- **Fotos:** `public/photos/<tour>/<n>.jpg` (1600 px) y `<n>-sm.jpg` (800 px), de Wikimedia Commons con licencias CC. Autor, licencia y texto alternativo viven en `src/data/photos.ts`; las licencias BY/BY-SA exigen mantener `/creditos` y el crédito en la galería.
+- **Español rioplatense con voseo**, montos `U$S 1.450`, fechas `vie 15 ene` (ver `components/wayfare/lib.ts`).
+
+## Mapas
+
+- **MapLibre GL JS** (`react-map-gl/maplibre`) con mosaicos vectoriales gratuitos de **OpenFreeMap** (estilo Positron, datos de OpenStreetMap). Sin API key ni costo por carga.
+- `components/wayfare/map-style.ts` repinta el mapa base con los tokens de Wayfare y lo vuelve a pintar al cambiar de tema.
+- `TourMap` (búsqueda): precios como marcadores, agrupación con `supercluster`, tarjeta del tour al tocar un precio (sobre el mapa en escritorio, abajo en celulares), "Buscar en esta zona".
+- `RouteMap` (tour): recorrido punteado y paradas numeradas; zoom con Ctrl/⌘ + rueda o dos dedos para no robar el scroll de la página.
+- MapLibre carga solo en el navegador y en su propio chunk (~1 MB). Su worker se copia a `public/maplibre/` con `scripts/maplibre-worker.mjs` (lo hacen `pnpm dev` y `pnpm build`).
+- Para tener los mosaicos propios: generar un extracto PMTiles de Uruguay, subirlo a R2 y apuntar la fuente `openmaptiles` ahí.
+
+## Pendiente (cuando llegue el backend)
+
+- Reemplazar `src/data/*` por la API (agencias por dominio, tours, salidas, reservas, lista de espera).
+- Reserva real en checkout (hoy el código `WF-XXXX` se genera en el navegador), pagos con Mercado Pago, emails.
+- Idiomas EN/PT: no hay selector hasta que existan las traducciones (un control que no hace nada confunde).
+- Fotos propias de la agencia (R2 / Cloudflare Images) en lugar de las de Wikimedia Commons.
+- Páginas de términos y condiciones, privacidad y "Nosotros".

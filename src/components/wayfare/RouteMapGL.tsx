@@ -1,0 +1,166 @@
+import "maplibre-gl/dist/maplibre-gl.css";
+import { useEffect, useMemo, useRef } from "react";
+import MapGL, {
+	AttributionControl,
+	Layer,
+	type MapRef,
+	Marker,
+	Source,
+} from "react-map-gl/maplibre";
+import { Skeleton } from "#/components/ui/skeleton";
+import { cn } from "#/lib/utils";
+import {
+	applyWayfareColors,
+	MAP_LOCALE,
+	MAX_BOUNDS,
+	onThemeChange,
+	prefersReducedMotion,
+	token,
+	useWayfareStyle,
+} from "./map-style";
+import type { RouteStop } from "./tour";
+
+/** The tour's stops on a real map, joined by a dashed route, with the active stop highlighted. */
+export default function RouteMapGL(p: {
+	stops: RouteStop[];
+	active: number;
+	onStopSelect: (i: number) => void;
+	height: number;
+}) {
+	const map = useRef<MapRef>(null);
+	const style = useWayfareStyle();
+	const line = useMemo(
+		() => ({
+			type: "Feature" as const,
+			properties: {},
+			geometry: {
+				type: "LineString" as const,
+				coordinates: p.stops.map((s) => [s.lng, s.lat]),
+			},
+		}),
+		[p.stops],
+	);
+	const bounds = useMemo((): [number, number, number, number] => {
+		const lng = p.stops.map((s) => s.lng);
+		const lat = p.stops.map((s) => s.lat);
+		return [
+			Math.min(...lng),
+			Math.min(...lat),
+			Math.max(...lng),
+			Math.max(...lat),
+		];
+	}, [p.stops]);
+
+	// Route line takes the brand color; re-read it (and re-tint the basemap) when the theme flips.
+	const paint = () => {
+		const m = map.current?.getMap();
+		if (!m) return;
+		applyWayfareColors(m);
+		if (m.getLayer("route"))
+			m.setPaintProperty("route", "line-color", token("brand"));
+	};
+	// biome-ignore lint/correctness/useExhaustiveDependencies: paint reads the map through a ref; subscribe once
+	useEffect(() => onThemeChange(paint), []);
+
+	// Bring the chosen stop into view if it is near the edge.
+	useEffect(() => {
+		const m = map.current;
+		const s = p.stops[p.active];
+		if (!m || !s) return;
+		const pt = m.project([s.lng, s.lat]);
+		const c = m.getContainer();
+		if (
+			pt.x < 48 ||
+			pt.x > c.clientWidth - 48 ||
+			pt.y < 48 ||
+			pt.y > c.clientHeight - 48
+		)
+			m.easeTo({
+				center: [s.lng, s.lat],
+				duration: prefersReducedMotion() ? 0 : 400,
+			});
+	}, [p.active, p.stops]);
+
+	if (!style)
+		return <Skeleton className="rounded-none" style={{ height: p.height }} />;
+	return (
+		<MapGL
+			ref={map}
+			mapStyle={style}
+			initialViewState={{
+				bounds,
+				fitBoundsOptions: {
+					padding: { top: 56, bottom: 56, left: 72, right: 72 },
+					maxZoom: 11,
+				},
+			}}
+			maxBounds={MAX_BOUNDS}
+			minZoom={5}
+			maxZoom={15}
+			dragRotate={false}
+			pitchWithRotate={false}
+			touchPitch={false}
+			// Inside a long page: zoom needs Ctrl/⌘ + wheel or two fingers, so scrolling stays scrolling.
+			cooperativeGestures
+			attributionControl={false}
+			locale={MAP_LOCALE}
+			style={{ height: p.height }}
+			onLoad={(e) => e.target.touchZoomRotate.disableRotation()}
+		>
+			<Source id="route-src" type="geojson" data={line}>
+				<Layer
+					id="route"
+					type="line"
+					layout={{ "line-cap": "round", "line-join": "round" }}
+					paint={{
+						"line-color": token("brand"),
+						"line-width": 3,
+						"line-dasharray": [0.1, 2.2],
+					}}
+				/>
+			</Source>
+			{p.stops.map((s, i) => {
+				const on = i === p.active;
+				return (
+					<Marker
+						key={s.name}
+						longitude={s.lng}
+						latitude={s.lat}
+						anchor="center"
+						style={{ zIndex: on ? 2 : 1 }}
+					>
+						<button
+							type="button"
+							// The stop chips below the map are the labelled keyboard path; markers repeat them for pointers.
+							tabIndex={-1}
+							aria-hidden
+							onClick={() => p.onStopSelect(i)}
+							onMouseEnter={() => p.onStopSelect(i)}
+							className="group/stop relative flex cursor-pointer items-center"
+						>
+							<span
+								className={cn(
+									"grid place-items-center rounded-full text-xs font-semibold shadow-[0_0_0_3px_var(--paper-raised),var(--shadow-raised)] transition-[width,height,background-color] duration-200 ease-wf",
+									on
+										? "size-8 bg-brand text-on-brand"
+										: "size-6 bg-foreground text-background",
+								)}
+							>
+								{i + 1}
+							</span>
+							<span
+								className={cn(
+									"absolute left-full ml-2 rounded-pill bg-card px-2.5 py-1 text-small font-semibold whitespace-nowrap text-foreground shadow-raised",
+									!on && "hidden group-hover/stop:inline",
+								)}
+							>
+								{s.name}
+							</span>
+						</button>
+					</Marker>
+				);
+			})}
+			<AttributionControl compact position="bottom-right" />
+		</MapGL>
+	);
+}

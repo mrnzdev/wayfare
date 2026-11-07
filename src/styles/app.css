@@ -1,0 +1,95 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "./tokens.css";
+
+@theme {
+	--animate-shimmer: shimmer 1.4s ease-in-out infinite;
+	@keyframes shimmer {
+		from {
+			background-position: 150% 0;
+		}
+		to {
+			background-position: -50% 0;
+		}
+	}
+}
+
+/* Wayfare layout primitives */
+@utility container-page {
+	width: 100%;
+	max-width: calc(var(--container-page) + 2 * var(--gutter-page));
+	margin-inline: auto;
+	padding-inline: var(--gutter-page);
+}
+/* Mono uppercase label (tags, coordinates, counters, eyebrows) */
+@utility type-label {
+	font-family: var(--font-mono);
+	font-size: var(--text-label);
+	line-height: var(--text-label--line-height);
+	font-weight: var(--text-label--font-weight);
+	letter-spacing: var(--text-label--letter-spacing);
+	text-transform: uppercase;
+}
+
+@layer base {
+	:root {
+		--gutter-page: var(--gutter);
+	}
+	@media (max-width: 719.98px) {
+		:root {
+			--gutter-page: var(--gutter-sm);
+		}
+	}
+	* {
+		@apply border-border outline-ring/50;
+	}
+	body {
+		@apply bg-background font-sans text-body text-foreground antialiased;
+		-webkit-tap-highlight-color: transparent;
+	}
+	mark {
+		@apply rounded-[0.12em] bg-citron px-[0.12em] text-on-citron;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		*,
+		*::before,
+		*::after {
+			transition-duration: 0.01ms !important;
+			animation-duration: 0.01ms !important;
+			animation-iteration-count: 1 !important;
+		}
+	}
+}
+
+/* MapLibre chrome in the Wayfare skin: the popup is just our card, attribution is a small pill.
+   Unlayered on purpose: maplibre-gl.css is unlayered, so layered rules would always lose to it. */
+/* Above the price pins (markers use z-index 1–3). */
+.wf-map-popup {
+	z-index: 10;
+}
+.wf-map-popup .maplibregl-popup-content {
+	padding: 0;
+	background: transparent;
+	box-shadow: none;
+	border-radius: var(--radius-lg);
+}
+.wf-map-popup .maplibregl-popup-tip {
+	display: none;
+}
+.maplibregl-ctrl-attrib.maplibregl-compact {
+	background: var(--paper-raised);
+	color: var(--ink-muted);
+	box-shadow: inset 0 0 0 1px var(--line);
+	font: var(--text-label) / 1.6 var(--font-sans);
+}
+.maplibregl-ctrl-attrib a {
+	color: inherit;
+}
+.maplibregl-ctrl-attrib-button {
+	background-color: var(--paper-raised);
+}
+.maplibregl-canvas:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: -4px;
+}
