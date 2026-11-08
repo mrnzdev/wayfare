@@ -127,7 +127,7 @@ export default function HomePage() {
 		count: facetCount(f, "types", (t) => t.types.includes(o.value)),
 	}));
 	return (
-		<Page current="destinos">
+		<Page current="">
 			<div className="container-page">
 				<section
 					aria-labelledby="hero-h"

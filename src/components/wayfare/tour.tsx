@@ -581,6 +581,11 @@ const GRID: Record<number, string> = {
 	5: "grid-cols-[2fr_1fr_1fr]",
 };
 
+// Marks a gallery tile as loaded; the ref catches photos that finished before hydration.
+const loaded = (img: HTMLImageElement | null) => {
+	if (img?.complete) img.parentElement?.setAttribute("data-loaded", "");
+};
+
 export function Gallery(p: {
 	photos: Photo[];
 	title?: string;
@@ -609,8 +614,9 @@ export function Gallery(p: {
 	};
 	const label = (i: number) =>
 		`Ver foto ${i + 1} de ${total}${photos[i].alt ? `: ${photos[i].alt}` : ""}`;
+	// Tiles shimmer (the Skeleton look) until their photo loads, instead of sitting as empty boxes.
 	const tile =
-		"relative block cursor-zoom-in overflow-hidden bg-muted focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring";
+		"relative block cursor-zoom-in overflow-hidden bg-muted focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring not-data-loaded:bg-[linear-gradient(90deg,transparent_0,var(--paper-raised)_50%,transparent_100%)] not-data-loaded:bg-size-[200%_100%] not-data-loaded:bg-no-repeat not-data-loaded:animate-shimmer motion-reduce:animate-none";
 	return (
 		<div className={cn("@container relative", p.className)}>
 			{/* Desktop: mosaic */}
@@ -634,6 +640,8 @@ export function Gallery(p: {
 							alt=""
 							loading={i ? "lazy" : "eager"}
 							decoding="async"
+							ref={loaded}
+							onLoad={(e) => loaded(e.currentTarget)}
 							className="size-full object-cover transition-transform duration-500 ease-wf group-hover/tile:scale-[1.03]"
 						/>
 						{i === show.length - 1 && total > 1 ? (
@@ -671,6 +679,8 @@ export function Gallery(p: {
 									alt=""
 									loading={i ? "lazy" : "eager"}
 									decoding="async"
+									ref={loaded}
+									onLoad={(e) => loaded(e.currentTarget)}
 									className="size-full object-cover"
 								/>
 							</button>

@@ -48,6 +48,7 @@ import {
 import {
 	BookingPanel,
 	ButtonLink,
+	cap,
 	DepartureLine,
 	formatMoney,
 	Gallery,
@@ -64,12 +65,21 @@ import { AGENCY } from "#/data/agency";
 import { related, type TourDetail } from "#/data/tours";
 import { nextDeparture } from "#/lib/search";
 
-const MONTHS = [
-	{ value: "2027-03", label: "Marzo" },
-	{ value: "2027-04", label: "Abril" },
-	{ value: "2027-05", label: "Mayo" },
-	{ value: "any", label: "Cualquier mes" },
-];
+// Waitlist months: the tour's own season (from its first date, three months on), never a fixed list.
+const monthName = new Intl.DateTimeFormat("es-UY", { month: "long" });
+function waitlistMonths(first?: string) {
+	const [y, m] = (first || "").split("-").map(Number);
+	const months = y
+		? Array.from({ length: 3 }, (_, i) => {
+				const d = new Date(y, m - 1 + i, 1);
+				return {
+					value: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
+					label: cap(monthName.format(d)),
+				};
+			})
+		: [];
+	return [...months, { value: "any", label: "Cualquier mes" }];
+}
 
 // Why checkout sent them back here (an old or edited link).
 export const AVISOS = ["fecha", "lugar", "grupo"] as const;
@@ -251,11 +261,15 @@ export default function TourPage({
 				</div>
 				<ul
 					aria-label="Datos del tour"
-					className="mt-6 flex flex-wrap gap-x-8 gap-y-3 border-y py-4"
+					// Phones: two columns instead of five rows.
+					className="mt-6 grid grid-cols-2 gap-x-4 gap-y-3 border-y py-4 max-md:text-small md:flex md:flex-wrap md:gap-x-8"
 				>
 					{detail.facts.map((f) => (
-						<li key={f.icon} className="flex items-center gap-2">
-							<Icon name={f.icon} className="size-5 text-muted-foreground" />
+						<li key={f.icon} className="flex items-start gap-2 md:items-center">
+							<Icon
+								name={f.icon}
+								className="size-5 shrink-0 text-muted-foreground"
+							/>
 							{f.text}
 						</li>
 					))}
@@ -379,7 +393,7 @@ export default function TourPage({
 							defaultAdults={search?.personas}
 							waitingCount={detail.waitingCount}
 							alternativesHref="#parecidas"
-							months={MONTHS}
+							months={waitlistMonths(detail.departures[0]?.date)}
 							onJoin={() => new Promise((r) => setTimeout(r, 600))}
 							onReserve={(r) =>
 								navigate({

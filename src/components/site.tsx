@@ -103,7 +103,7 @@ export function TourCardFor({
 	);
 }
 
-export type Section = "destinos" | "salidas" | "viajes" | "";
+export type Section = "salidas" | "viajes" | "";
 
 export function SiteHeader({ current }: { current: Section }) {
 	return (
@@ -115,11 +115,11 @@ export function SiteHeader({ current }: { current: Section }) {
 				current: current === "viajes",
 			}}
 			links={[
-				{ label: "Destinos", href: "/", current: current === "destinos" },
+				// The logo already goes home: "Destinos" jumps to the destinations on it.
+				{ label: "Destinos", href: "/#destinos" },
 				{ label: "Salidas", href: "/salidas", current: current === "salidas" },
 				{ label: "Grupos y empresas", href: "/#grupos" },
 			]}
-			cta={{ label: "Ver salidas", href: "/salidas" }}
 		/>
 	);
 }

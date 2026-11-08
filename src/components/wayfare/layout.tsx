@@ -187,16 +187,19 @@ export function Header(p: {
 										variant="ghost"
 										size="icon"
 										nativeButton={false}
-										aria-label={accountLabel}
 										aria-current={p.account.current ? "page" : undefined}
-										className="aria-[current=page]:bg-foreground aria-[current=page]:text-background"
+										// Desktop has the room: icon and label, so it reads as the account entry.
+										className="aria-[current=page]:bg-foreground aria-[current=page]:text-background lg:w-auto lg:px-4"
 										render={<WfLink href={p.account.href} />}
 									/>
 								}
 							>
-								<User className="size-5" />
+								<User className="size-5" aria-hidden />
+								<span className="max-lg:sr-only">{accountLabel}</span>
 							</TooltipTrigger>
-							<TooltipContent>{accountLabel}</TooltipContent>
+							<TooltipContent className="lg:hidden">
+								{accountLabel}
+							</TooltipContent>
 						</Tooltip>
 					) : null}
 					{p.cta ? (
