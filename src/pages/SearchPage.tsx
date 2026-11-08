@@ -35,6 +35,7 @@ import {
 	FilterSheet,
 	formatMoney,
 	formatRange,
+	plural,
 	SearchBar,
 	TourMap,
 	WhatsAppButton,
@@ -382,7 +383,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 						<Search />
 					</EmptyMedia>
 					<EmptyTitle>
-						<h3>No hay salidas con esta combinación</h3>
+						<h3>No hay tours con esta combinación</h3>
 					</EmptyTitle>
 					<EmptyDescription>
 						{options.length
@@ -433,7 +434,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 			behavior: reduce ? "auto" : "smooth",
 		});
 	};
-	const countText = res.length === 1 ? "1 salida" : `${res.length} salidas`;
+	const countText = plural(res.length, "tour", "tours");
 
 	const mapItems = res.map((t) => ({
 		id: t.id,
@@ -612,7 +613,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 									f.area ? (
 										// Searching an empty area is never a dead end.
 										<div className="flex flex-col items-center gap-3">
-											<p>No hay salidas en esta zona con estos filtros.</p>
+											<p>No hay tours en esta zona con estos filtros.</p>
 											<Button
 												size="sm"
 												variant="outline"
@@ -625,7 +626,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 											</Button>
 										</div>
 									) : (
-										"No hay salidas con estos filtros."
+										"No hay tours con estos filtros."
 									)
 								}
 								renderPopup={(it) => {
@@ -692,8 +693,12 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 														setShown(shown + PAGE);
 													}}
 												>
-													Mostrar {Math.min(PAGE, res.length - visible.length)}{" "}
-													salidas más
+													Mostrar{" "}
+													{plural(
+														Math.min(PAGE, res.length - visible.length),
+														"tour más",
+														"tours más",
+													)}
 												</Button>
 											) : null}
 										</div>
@@ -725,9 +730,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 					onClose={() => setSheetOpen(false)}
 					onClear={clearPanel}
 					canClear={panelCount > 0}
-					applyLabel={
-						res.length === 1 ? "Ver 1 salida" : `Ver ${res.length} salidas`
-					}
+					applyLabel={`Ver ${plural(res.length, "tour", "tours")}`}
 				>
 					{panel}
 				</FilterSheet>

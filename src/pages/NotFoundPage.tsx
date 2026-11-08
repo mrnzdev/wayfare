@@ -25,8 +25,8 @@ export default function NotFoundPage() {
 						<Eyebrow>Error 404</Eyebrow>
 						<H1 id="nf-h">Este camino no lleva a ningún lado.</H1>
 						<Lead>
-							La página que buscás no existe o cambió de lugar. Puede que la
-							salida ya no esté publicada.
+							La página que buscás no existe o cambió de lugar. Puede que el
+							tour ya no esté publicado.
 						</Lead>
 						<div className="flex flex-wrap items-center gap-3">
 							<ButtonLink href="/" variant="secondary">

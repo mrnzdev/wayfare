@@ -198,15 +198,15 @@ export type WhenInfo = {
 	/** Days with a departure that has room for the group: marked on the calendar. */
 	days: string[];
 };
-// "…: 3 salidas entran completas" (the whole trip, from departure to return, fits in the dates).
+// "…: 3 tours entran completos" (the whole trip, from departure to return, fits in the dates).
 const fits = (n?: number) =>
 	n === undefined
 		? ""
 		: n === 0
-			? ": ninguna salida entra completa"
+			? ": ningún tour entra completo"
 			: n === 1
-				? ": 1 salida entra completa"
-				: `: ${n} salidas entran completas`;
+				? ": 1 tour entra completo"
+				: `: ${n} tours entran completos`;
 const NO_WHEN: WhenValue = { month: "", from: "", to: "" };
 
 function whenLabel(w: WhenValue) {
@@ -287,7 +287,7 @@ export function WhenField(p: {
 												<ToggleGroupItem
 													key={m.value}
 													value={m.value}
-													aria-label={`${m.label}${c === undefined ? "" : `, ${plural(c, "salida", "salidas")}`}`}
+													aria-label={`${m.label}${c === undefined ? "" : `, ${plural(c, "tour", "tours")}`}`}
 													disabled={c === 0 && !on}
 													className="group/chip"
 												>

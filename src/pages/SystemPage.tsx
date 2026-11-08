@@ -580,7 +580,7 @@ export default function SystemPage() {
 						<EmptyMedia variant="icon">
 							<Search />
 						</EmptyMedia>
-						<EmptyTitle>No hay salidas con estos filtros</EmptyTitle>
+						<EmptyTitle>No hay tours con estos filtros</EmptyTitle>
 						<EmptyDescription>
 							Probá con otras fechas o sacá algún filtro.
 						</EmptyDescription>

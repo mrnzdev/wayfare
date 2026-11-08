@@ -378,7 +378,7 @@ export const SUGGEST: ComboboxOption[] = [
 			label: x.d,
 			group: "Destinos",
 			icon: "pin" as const,
-			hint: x.n === 1 ? "1 salida" : `${x.n} salidas`,
+			hint: x.n === 1 ? "1 tour" : `${x.n} tours`,
 		})),
 	...TOURS.map((t) => ({
 		label: t.title,

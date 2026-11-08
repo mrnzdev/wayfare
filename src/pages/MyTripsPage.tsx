@@ -42,7 +42,7 @@ const UPCOMING = [
 		countdown: "En 12 días",
 		status: "Confirmada",
 		statusTone: "lagoon",
-		note: "Pagás en 6 cuotas de U$S 173. La próxima se cobra el 15/01.",
+		note: "Pagás en 6 cuotas de U$S 173. La próxima se cobra el vie 15 ene.",
 	},
 	{
 		tour: "polonio",
@@ -53,7 +53,7 @@ const UPCOMING = [
 		status: "Pago pendiente",
 		statusTone: "brand",
 		noteTone: "alert",
-		note: "Pagá antes del 05/01/2027 en Abitab o Redpagos con el código 4821 9930, o el lugar se libera.",
+		note: "Pagá antes del mar 5 ene en Abitab o Redpagos con el código 4821 9930, o el lugar se libera.",
 		pending: true,
 	},
 ] as const;

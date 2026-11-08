@@ -19,6 +19,7 @@ import {
 	ButtonLink,
 	formatDate,
 	Icon,
+	plural,
 	ReviewCard,
 	SearchBar,
 	WfLink,
@@ -28,6 +29,7 @@ import { AGENCY } from "#/data/agency";
 import { HERO, PHOTOS } from "#/data/photos";
 import { SUGGEST, TOURS, TYPES } from "#/data/tours";
 import {
+	facetCount,
 	nextDeparture,
 	results,
 	toFilters,
@@ -115,14 +117,14 @@ const REVIEWS = [
 export default function HomePage() {
 	const navigate = useNavigate();
 	const [types, setTypes] = useState<string[]>([]);
-	const list = TOURS.filter(
-		(t) =>
-			!t.soldOut && (!types.length || t.types.some((x) => types.includes(x))),
-	).slice(0, 6);
+	// "Próximas salidas" means soonest first: the same rules as /salidas sorted by next departure,
+	// so the chip counts match what the chips show.
+	const f = { ...toFilters({ orden: "date" }), types };
+	const list = results(f).slice(0, 6);
 	const opts = TYPES.map((o) => ({
 		value: o.value,
 		label: o.label,
-		count: TOURS.filter((t) => t.types.includes(o.value)).length,
+		count: facetCount(f, "types", (t) => t.types.includes(o.value)),
 	}));
 	return (
 		<Page current="destinos">
@@ -248,6 +250,8 @@ export default function HomePage() {
 							<ToggleGroupItem
 								key={o.value}
 								value={o.value}
+								// Like the search sidebar: no results, no chip (unless it is on, so it can be removed).
+								disabled={!o.count && !types.includes(o.value)}
 								className="group/chip"
 							>
 								{types.includes(o.value) ? <Check strokeWidth={2.4} /> : null}
@@ -259,7 +263,7 @@ export default function HomePage() {
 						))}
 					</ToggleGroup>
 					<p className="sr-only" aria-live="polite">
-						{list.length === 1 ? "1 salida" : `${list.length} salidas`}
+						{plural(list.length, "tour", "tours")}
 					</p>
 					<Grid>
 						{list.map((t) => (
@@ -285,7 +289,7 @@ export default function HomePage() {
 									className="absolute inset-0 -z-1 size-full object-cover"
 								/>
 								<span className="type-label">
-									{d.count === 1 ? "1 salida" : `${d.count} salidas`}
+									{plural(d.count, "tour", "tours")}
 								</span>
 								<strong className="font-display text-h3">{d.name}</strong>
 							</WfLink>
