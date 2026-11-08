@@ -1,5 +1,12 @@
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowRight, ExternalLink, Heart, MapPin, Share2 } from "lucide-react";
+import {
+	ArrowRight,
+	ExternalLink,
+	Heart,
+	MapPin,
+	Share2,
+	TriangleAlert,
+} from "lucide-react";
 import { useState } from "react";
 import {
 	Aside,
@@ -21,6 +28,7 @@ import {
 	AccordionItem,
 	AccordionTrigger,
 } from "#/components/ui/accordion";
+import { Alert, AlertDescription, AlertTitle } from "#/components/ui/alert";
 import { Badge } from "#/components/ui/badge";
 import {
 	Breadcrumb,
@@ -63,7 +71,13 @@ const MONTHS = [
 	{ value: "any", label: "Cualquier mes" },
 ];
 
-export type TourSearch = { salida?: string; personas?: number };
+// Why checkout sent them back here (an old or edited link).
+export const AVISOS = ["fecha", "lugar", "grupo"] as const;
+export type TourSearch = {
+	salida?: string;
+	personas?: number;
+	aviso?: (typeof AVISOS)[number];
+};
 
 export default function TourPage({
 	detail,
@@ -329,6 +343,23 @@ export default function TourPage({
 						</section>
 					</Stack>
 					<Aside id="reservar" aria-label="Reserva" className="scroll-mt-6">
+						{search?.aviso ? (
+							<Alert>
+								<TriangleAlert />
+								<AlertTitle>
+									{search.aviso === "grupo"
+										? `Este tour es para grupos de hasta ${t.groupSize} personas`
+										: "Esa fecha ya no está disponible"}
+								</AlertTitle>
+								<AlertDescription>
+									{search.aviso === "grupo"
+										? "Para un grupo más grande, escribinos y lo armamos a medida."
+										: search.aviso === "lugar"
+											? `La salida que elegiste ya no tiene lugar para ${search.personas === 1 ? "1 persona" : `${search.personas} personas`}. Elegí otra fecha.`
+											: "La salida de tu link ya no está en el calendario. Elegí otra fecha."}
+								</AlertDescription>
+							</Alert>
+						) : null}
 						<BookingPanel
 							tourName={t.title}
 							priceFrom={t.price}

@@ -3,12 +3,14 @@ import {
 	CalendarDays,
 	Check,
 	Clock,
+	Copy,
 	Lock,
 	ShieldCheck,
 	TriangleAlert,
 	Users,
 } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "#/components/ui/alert";
 import { Badge, type badgeVariants } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
@@ -1168,21 +1170,45 @@ export function TicketStub(p: {
 							"-top-[13px] -right-3 [clip-path:inset(0_50%_0_0)] @min-[600px]:top-auto @min-[600px]:right-auto @min-[600px]:-bottom-3 @min-[600px]:-left-[13px] @min-[600px]:[clip-path:inset(0_0_50%_0)]",
 						)}
 					/>
+					{/* The code is what people quote on WhatsApp or at the meeting point: big and copyable. */}
+					{p.code ? (
+						<div>
+							<div className="type-label text-muted-foreground">Código</div>
+							<div className="flex items-center gap-1">
+								<span className="font-display text-h2 tracking-wide whitespace-nowrap">
+									{p.code}
+								</span>
+								<Button
+									variant="ghost"
+									size="icon-sm"
+									aria-label="Copiar código"
+									onClick={() =>
+										// Clipboard can be blocked (permissions, embedded views): then show the code instead.
+										(navigator.clipboard
+											? navigator.clipboard.writeText(p.code || "")
+											: Promise.reject()
+										)
+											.then(() => toast("Código copiado"))
+											.catch(() => toast(`Tu código es ${p.code}`))
+									}
+								>
+									<Copy />
+								</Button>
+							</div>
+						</div>
+					) : null}
 					<div>
 						<div className="type-label text-muted-foreground">Total</div>
-						<div className="font-display text-h2 tabular-nums">
+						<div className="font-display text-h3 tabular-nums">
 							{formatMoney(p.total, p.currency)}
 						</div>
 					</div>
-					<div className="flex flex-col items-start gap-2">
-						{p.status ? (
-							<Badge variant={p.statusTone || "lagoon"}>
-								<span data-slot="badge-dot" />
-								{p.status}
-							</Badge>
-						) : null}
-						{p.code ? <span className="type-label">{p.code}</span> : null}
-					</div>
+					{p.status ? (
+						<Badge variant={p.statusTone || "lagoon"} className="self-start">
+							<span data-slot="badge-dot" />
+							{p.status}
+						</Badge>
+					) : null}
 				</div>
 			</Card>
 		</section>

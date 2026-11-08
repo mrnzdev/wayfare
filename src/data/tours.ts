@@ -6,6 +6,7 @@ import type {
 	Tone,
 } from "../components/wayfare/index.ts";
 import { normalize } from "../components/wayfare/lib.ts";
+import { AGENCY } from "./agency.ts";
 import { PHOTOS, type StockPhoto } from "./photos.ts";
 
 // Sample data standing in for the database. Shapes match what the backend will return.
@@ -427,8 +428,7 @@ const MVD: RouteStop = {
 const FAQ = [
 	{
 		title: "¿Qué pasa si llueve?",
-		content:
-			"Salimos igual con un plan bajo techo. Si hay alerta meteorológica, reprogramamos sin costo.",
+		content: AGENCY.weather,
 	},
 	{
 		title: "¿Puedo pagar en pesos o en cuotas?",
@@ -437,8 +437,7 @@ const FAQ = [
 	},
 	{
 		title: "¿Cuál es la política de cancelación?",
-		content:
-			"Hasta 15 días antes te devolvemos el 100%. Entre 14 y 7 días, el 50%.",
+		content: AGENCY.cancellation,
 	},
 	{
 		title: "¿Es accesible para personas con movilidad reducida?",

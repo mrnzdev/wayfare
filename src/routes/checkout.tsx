@@ -20,17 +20,22 @@ export const Route = createFileRoute("/checkout")({
 		if (!detail) throw redirect({ to: "/salidas" });
 		// An unknown, sold-out or too-small date (old or edited link): back to the tour to pick
 		// another, with the group kept. Dates without room for it show there as unavailable.
+		// `aviso` tells the tour page why they are back, so the date doesn't just silently change.
 		const people = deps.adultos + deps.menores;
 		const departure = detail.departures.find((d) => d.id === deps.salida);
-		if (
-			!departure ||
-			!hasRoom(departure, people) ||
+		const aviso =
 			people > detail.tour.groupSize
-		)
+				? "grupo"
+				: !departure
+					? "fecha"
+					: !hasRoom(departure, people)
+						? "lugar"
+						: null;
+		if (aviso)
 			throw redirect({
 				to: "/tours/$slug",
 				params: { slug: detail.tour.id },
-				search: { personas: people, salida: departure?.id },
+				search: { personas: people, salida: departure?.id, aviso },
 				hash: "reservar",
 			});
 		return { detail, departure };

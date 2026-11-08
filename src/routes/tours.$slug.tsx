@@ -1,6 +1,6 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { getTourDetail } from "#/data/tours";
-import TourPage, { type TourSearch } from "#/pages/TourPage";
+import TourPage, { AVISOS, type TourSearch } from "#/pages/TourPage";
 
 export const Route = createFileRoute("/tours/$slug")({
 	// Optional context from a search card: ?salida=colonia-2&personas=4
@@ -9,6 +9,7 @@ export const Route = createFileRoute("/tours/$slug")({
 		return {
 			salida: typeof s.salida === "string" ? s.salida : undefined,
 			personas: Number.isInteger(n) && n >= 1 ? n : undefined,
+			aviso: AVISOS.find((a) => a === s.aviso),
 		};
 	},
 	loader: ({ params }) => {

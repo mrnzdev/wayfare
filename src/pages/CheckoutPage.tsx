@@ -12,6 +12,14 @@ import { Alert, AlertDescription, AlertTitle } from "#/components/ui/alert";
 import { Button } from "#/components/ui/button";
 import { Checkbox } from "#/components/ui/checkbox";
 import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+	DialogTrigger,
+} from "#/components/ui/dialog";
+import {
 	Field,
 	FieldDescription,
 	FieldError,
@@ -38,7 +46,7 @@ import {
 	plural,
 	waHref,
 } from "#/components/wayfare";
-import { AGENCY } from "#/data/agency";
+import { AGENCY, TERMS } from "#/data/agency";
 import { PHOTOS } from "#/data/photos";
 import type { TourDetail } from "#/data/tours";
 
@@ -66,13 +74,13 @@ function TextField(
 		optional?: boolean;
 	} & React.ComponentProps<"input">,
 ) {
-	const { label, error, hint, optional, ...input } = p;
+	const { label, error, hint, optional, className, ...input } = p;
 	const id = useId();
 	const desc = [error && `${id}-e`, hint && `${id}-h`]
 		.filter(Boolean)
 		.join(" ");
 	return (
-		<Field data-invalid={!!error}>
+		<Field data-invalid={!!error} className={className}>
 			<FieldLabel htmlFor={id} className="w-full justify-between">
 				{label}
 				{optional ? (
@@ -93,6 +101,69 @@ function TextField(
 			) : null}
 			{hint ? <FieldDescription id={`${id}-h`}>{hint}</FieldDescription> : null}
 		</Field>
+	);
+}
+
+// Document type and number side by side: one belongs to the other.
+function DocFields(p: { suffix?: string; hint?: string }) {
+	const id = useId();
+	return (
+		<>
+			<Field>
+				<FieldLabel id={`${id}-type`}>Documento</FieldLabel>
+				<Select
+					items={DOCS}
+					defaultValue="ci"
+					name={`doctype${p.suffix || ""}`}
+				>
+					<SelectTrigger aria-labelledby={`${id}-type`} className="w-full">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						{DOCS.map((d) => (
+							<SelectItem key={d.value} value={d.value}>
+								{d.label}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+			</Field>
+			<TextField
+				label="Número de documento"
+				name={`doc${p.suffix || ""}`}
+				inputMode="numeric"
+				hint={p.hint}
+			/>
+		</>
+	);
+}
+
+// The conditions behind the checkbox, readable before accepting them.
+function TermsDialog() {
+	return (
+		<Dialog>
+			<DialogTrigger
+				render={
+					<Button variant="link" className="ml-7 self-start text-small" />
+				}
+			>
+				Leer las condiciones
+			</DialogTrigger>
+			<DialogContent className="md:max-w-lg">
+				<DialogHeader>
+					<DialogTitle>Condiciones de la reserva</DialogTitle>
+					<DialogDescription>{AGENCY.registry}</DialogDescription>
+				</DialogHeader>
+				<dl className="flex flex-col gap-4">
+					{TERMS.map((x) => (
+						<div key={x.title}>
+							<dt className="font-semibold">{x.title}</dt>
+							<dd className="mt-1 text-muted-foreground">{x.text}</dd>
+						</div>
+					))}
+				</dl>
+			</DialogContent>
+		</Dialog>
 	);
 }
 
@@ -146,7 +217,7 @@ export default function CheckoutPage({
 		if (!/^\S+@\S+\.\S+$/.test(el("email").value))
 			next.email = "Revisá el email: debe tener el formato nombre@dominio.com.";
 		if (!terms)
-			next.terms = "Necesitamos que aceptes las condiciones para confirmar.";
+			next.terms = "Necesitamos que aceptes las condiciones para reservar.";
 		setErrors(next);
 		const first = Object.keys(next)[0];
 		if (first) {
@@ -214,7 +285,7 @@ export default function CheckoutPage({
 				<div className="container-page">
 					<CheckoutSteps
 						className="mt-8"
-						steps={["Fecha y viajeros", "Tus datos", "Pago"]}
+						steps={["Fecha y viajeros", "Datos y pago", "Listo"]}
 						current={1}
 						onStepClick={() =>
 							navigate({
@@ -259,12 +330,13 @@ export default function CheckoutPage({
 							</Alert>
 							<section aria-labelledby="v1-h" className="flex flex-col gap-6">
 								<H3 id="v1-h">Viajero principal</H3>
-								<FieldGroup className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-6">
+								<FieldGroup className="grid grid-cols-1 gap-6 md:grid-cols-2">
 									<TextField
 										label="Nombre y apellido"
 										name="name"
 										autoComplete="name"
 										error={errors.name}
+										className="md:col-span-2"
 									/>
 									<TextField
 										label="Email"
@@ -272,7 +344,7 @@ export default function CheckoutPage({
 										type="email"
 										autoComplete="email"
 										error={errors.email}
-										hint="Te mandamos ahí la confirmación."
+										hint="Te mandamos ahí la reserva."
 									/>
 									<TextField
 										label="Celular"
@@ -284,30 +356,7 @@ export default function CheckoutPage({
 										optional
 										hint="Para avisos el día del viaje por WhatsApp."
 									/>
-									<Field>
-										<FieldLabel id={`${id}-doctype`}>Documento</FieldLabel>
-										<Select items={DOCS} defaultValue="ci" name="doctype">
-											<SelectTrigger
-												aria-labelledby={`${id}-doctype`}
-												className="w-full"
-											>
-												<SelectValue />
-											</SelectTrigger>
-											<SelectContent>
-												{DOCS.map((d) => (
-													<SelectItem key={d.value} value={d.value}>
-														{d.label}
-													</SelectItem>
-												))}
-											</SelectContent>
-										</Select>
-									</Field>
-									<TextField
-										label="Número de documento"
-										name="doc"
-										inputMode="numeric"
-										hint="Lo pide el seguro de viaje."
-									/>
+									<DocFields hint="Lo pide el seguro de viaje." />
 								</FieldGroup>
 							</section>
 							{Array.from({ length: companions }, (_, i) => i + 1).map((n) => (
@@ -319,16 +368,13 @@ export default function CheckoutPage({
 									<H3 id={`v${n + 1}-h`}>
 										{companions === 1 ? "Acompañante" : `Acompañante ${n}`}
 									</H3>
-									<FieldGroup className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-6">
+									<FieldGroup className="grid grid-cols-1 gap-6 md:grid-cols-2">
 										<TextField
 											label="Nombre y apellido"
 											name={`name${n + 1}`}
+											className="md:col-span-2"
 										/>
-										<TextField
-											label="Número de documento"
-											name={`doc${n + 1}`}
-											inputMode="numeric"
-										/>
+										<DocFields suffix={String(n + 1)} />
 									</FieldGroup>
 								</section>
 							))}
@@ -366,7 +412,7 @@ export default function CheckoutPage({
 										),
 										transfer: (
 											<p className="text-small text-muted-foreground">
-												Al confirmar te mostramos los datos de la cuenta.
+												Te mandamos los datos de la cuenta por email.
 											</p>
 										),
 									}}
@@ -387,12 +433,11 @@ export default function CheckoutPage({
 										htmlFor={`${id}-terms`}
 										className="text-body font-normal"
 									>
-										<span>
-											Acepto las <strong>condiciones generales</strong> y la
-											política de cancelación
-										</span>
+										Acepto las condiciones de la reserva y la política de
+										cancelación
 									</FieldLabel>
 								</Field>
+								<TermsDialog />
 								{errors.terms ? (
 									<FieldError id={`${id}-terms-e`} className="pl-8">
 										<TriangleAlert className="mt-0.5 size-4 shrink-0" />
@@ -415,7 +460,7 @@ export default function CheckoutPage({
 									aria-disabled={busy || undefined}
 								>
 									{busy ? <Spinner data-icon="inline-start" /> : null}
-									Confirmar reserva
+									Enviar reserva
 									{busy ? null : <ArrowRight data-icon="inline-end" />}
 								</Button>
 								<p className="text-center text-small text-muted-foreground">

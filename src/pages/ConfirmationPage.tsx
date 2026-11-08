@@ -1,6 +1,7 @@
 import {
 	CalendarPlus,
 	Check,
+	Clock,
 	CreditCard,
 	Info,
 	MapPin,
@@ -132,6 +133,11 @@ export default function ConfirmationPage({
 						};
 	const steps = [
 		{
+			icon: <Clock className="size-6" />,
+			title: "Te confirmamos en menos de 24 h",
+			text: `Por email y WhatsApp. Si tenés dudas, mencioná tu código ${search.codigo}.`,
+		},
+		{
 			icon: <CreditCard className="size-6" />,
 			title: payStep.title,
 			text: payStep.text,
@@ -172,9 +178,12 @@ export default function ConfirmationPage({
 								¡Listo{search.nombre ? `, ${search.nombre}` : ""}! Nos vemos en{" "}
 								{t.place}.
 							</H1>
+							{/* Received, not confirmed: the site promises a confirmation within 24 h. */}
 							<Lead>
-								Tu reserva está confirmada. Te mandamos los detalles
-								{search.email ? ` a ${search.email}` : ""} y por WhatsApp.
+								Recibimos tu reserva y te guardamos los lugares. Te la
+								confirmamos en menos de 24 h
+								{search.email ? ` a ${search.email}` : " por email"} y por
+								WhatsApp.
 							</Lead>
 						</div>
 						<Stack sub>
@@ -190,7 +199,8 @@ export default function ConfirmationPage({
 									{ label: "Viajeros", value: travellers },
 								]}
 								total={total}
-								status="Confirmada"
+								status="Por confirmar"
+								statusTone="outline"
 								code={search.codigo}
 							/>
 							<div className="flex flex-wrap items-center gap-3">

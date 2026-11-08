@@ -24,7 +24,7 @@ export const Route = createFileRoute("/confirmacion")({
 	},
 	head: () => ({
 		meta: [
-			{ title: "Reserva confirmada · Wayfare" },
+			{ title: "Reserva recibida · Wayfare" },
 			{ name: "robots", content: "noindex" },
 		],
 	}),
