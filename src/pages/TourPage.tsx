@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { ExternalLink, Heart, MapPin, Share2 } from "lucide-react";
+import { ArrowRight, ExternalLink, Heart, MapPin, Share2 } from "lucide-react";
 import { useState } from "react";
 import {
 	Aside,
@@ -39,7 +39,11 @@ import {
 } from "#/components/ui/tooltip";
 import {
 	BookingPanel,
+	ButtonLink,
+	DepartureLine,
+	formatMoney,
 	Gallery,
+	hasRoom,
 	Icon,
 	Includes,
 	Itinerary,
@@ -50,6 +54,7 @@ import {
 } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
 import { related, type TourDetail } from "#/data/tours";
+import { nextDeparture } from "#/lib/search";
 
 const MONTHS = [
 	{ value: "2027-03", label: "Marzo" },
@@ -74,6 +79,16 @@ export default function TourPage({
 	const [saved, setSaved] = useState(false);
 	const firstDay = detail.itinerary.findIndex((d) => d.stop === act);
 	const more = related(t);
+	// The date to lead with: the one picked in the search, else the next with room for the group.
+	const lead =
+		detail.departures.find(
+			(d) => d.id === search?.salida && d.status !== "soldout",
+		) || nextDeparture(t, { who: search?.personas || 1 });
+	// Only a date the group fits in (spots left, and the tour's group cap): otherwise the bar and
+	// title row fall back to "desde".
+	const who = search?.personas || 1;
+	const next =
+		lead && hasRoom(lead, who) && who <= t.groupSize ? lead : undefined;
 	const share = () => {
 		const data = { title: t.title, url: window.location.href };
 		if (navigator.share) navigator.share(data).catch(() => {});
@@ -97,6 +112,29 @@ export default function TourPage({
 			<TooltipContent>{label}</TooltipContent>
 		</Tooltip>
 	);
+	// Share and save: on the badge line, or as raised buttons over the photo on phones.
+	const actions = (overPhoto: boolean) => {
+		const cls = overPhoto
+			? "bg-card text-foreground shadow-raised hover:bg-card"
+			: undefined;
+		return (
+			<>
+				{iconAction("Compartir", <Share2 className="size-5" />, {
+					onClick: share,
+					className: cls,
+				})}
+				{iconAction(
+					"Guardar en favoritos",
+					<Heart className={saved ? "size-5 fill-current" : "size-5"} />,
+					{
+						"aria-pressed": saved,
+						onClick: () => setSaved(!saved),
+						className: cls,
+					},
+				)}
+			</>
+		);
+	};
 	return (
 		// Room at the bottom for the sticky booking bar below desktop.
 		<Page
@@ -131,6 +169,7 @@ export default function TourPage({
 				</Breadcrumb>
 				<Gallery
 					title={t.title}
+					actions={actions(true)}
 					photos={detail.photos.map((p) => ({
 						src: p.src,
 						thumb: p.thumb,
@@ -158,10 +197,8 @@ export default function TourPage({
 					}))}
 				/>
 				<div className="mt-8 flex flex-wrap items-end justify-between gap-4">
-					<div className="flex flex-col gap-2">
-						<Eyebrow>
-							{t.place} · {t.coords}
-						</Eyebrow>
+					<div className="flex min-w-0 flex-1 flex-col gap-2">
+						<Eyebrow>{t.place}</Eyebrow>
 						<H1 className="max-w-[16ch]">{t.title}</H1>
 						<div className="mt-2 flex flex-wrap items-center gap-2">
 							{soldOut ? (
@@ -172,18 +209,31 @@ export default function TourPage({
 							<a className={`${inlineLink} ml-2`} href="#opiniones">
 								★ {t.rating.replace(".", ",")} · {t.reviews} opiniones
 							</a>
+							{/* Wider screens: on the badge line. Phones: over the photo (see Gallery). */}
+							<div className="-my-2 ml-auto flex max-md:hidden">
+								{actions(false)}
+							</div>
 						</div>
 					</div>
-					<div className="flex gap-2">
-						{iconAction("Compartir", <Share2 className="size-5" />, {
-							onClick: share,
-						})}
-						{iconAction(
-							"Guardar en favoritos",
-							<Heart className={saved ? "size-5 fill-current" : "size-5"} />,
-							{ "aria-pressed": saved, onClick: () => setSaved(!saved) },
-						)}
-					</div>
+					{/* Desktop: date, price and the way to book, before the booking box scrolls into view. */}
+					{next ? (
+						<div className="hidden items-center gap-6 border-l pl-6 lg:flex">
+							<div className="flex flex-col gap-1">
+								<DepartureLine departure={next} />
+								<span className="font-display text-h3 whitespace-nowrap tabular-nums">
+									{formatMoney(next.price)}
+									<span className="font-sans text-small tracking-normal text-muted-foreground">
+										{" "}
+										por persona
+									</span>
+								</span>
+							</div>
+							<ButtonLink href="#reservar">
+								Ver fechas
+								<ArrowRight data-icon="inline-end" />
+							</ButtonLink>
+						</div>
+					) : null}
 				</div>
 				<ul
 					aria-label="Datos del tour"
@@ -325,6 +375,7 @@ export default function TourPage({
 				) : null}
 				<StickyBookingBar
 					priceFrom={t.price}
+					departure={next}
 					note={soldOut ? "agotado" : undefined}
 					whatsapp={AGENCY.whatsapp}
 					message={`Hola, quiero consultar por ${t.title}.`}

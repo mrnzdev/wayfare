@@ -584,6 +584,8 @@ const GRID: Record<number, string> = {
 export function Gallery(p: {
 	photos: Photo[];
 	title?: string;
+	/** Phones (below md): buttons over the photo's top corner (share, save), so they don't need a row of their own. */
+	actions?: ReactNode;
 	className?: string;
 }) {
 	const photos = p.photos;
@@ -614,7 +616,8 @@ export function Gallery(p: {
 			{/* Desktop: mosaic */}
 			<div
 				className={cn(
-					"hidden aspect-[2.2/1] grid-rows-2 gap-2 overflow-hidden rounded-lg @min-[720px]:grid",
+					// Capped so the title and price still make the first screen on laptops.
+					"hidden aspect-[2.2/1] max-h-[min(52dvh,480px)] w-full grid-rows-2 gap-2 overflow-hidden rounded-lg @min-[720px]:grid",
 					GRID[show.length] || GRID[5],
 				)}
 			>
@@ -645,6 +648,12 @@ export function Gallery(p: {
 					</button>
 				))}
 			</div>
+
+			{p.actions ? (
+				<div className="absolute top-3 right-3 z-10 flex gap-2 md:hidden">
+					{p.actions}
+				</div>
+			) : null}
 
 			{/* Phones: swipeable strip */}
 			<Carousel setApi={setStrip} className="@min-[720px]:hidden">

@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { List, Map as MapIcon, Search, SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { H1 } from "#/components/page";
+import { H1, useStickySide } from "#/components/page";
 import { Page, TourCardFor } from "#/components/site";
 import { Button } from "#/components/ui/button";
 import {
@@ -151,30 +151,6 @@ function ChipFacet(p: {
 }
 
 const people = (n: number) => `${n} ${n === 1 ? "persona" : "personas"}`;
-
-/**
- * A sidebar that never scrolls on its own: pinned at the top while it fits the window; when it is
- * taller, it scrolls with the page until its bottom shows, then stays pinned there.
- */
-function useStickySide(gap = 24) {
-	const ref = useRef<HTMLElement>(null);
-	const [top, setTop] = useState(gap);
-	useEffect(() => {
-		const el = ref.current;
-		if (!el) return;
-		const update = () =>
-			setTop(Math.min(gap, window.innerHeight - el.offsetHeight - gap));
-		update();
-		const ro = new ResizeObserver(update);
-		ro.observe(el);
-		window.addEventListener("resize", update);
-		return () => {
-			ro.disconnect();
-			window.removeEventListener("resize", update);
-		};
-	}, [gap]);
-	return [ref, top] as const;
-}
 
 export default function SearchPage({ search }: { search: SalidasSearch }) {
 	const navigate = useNavigate({ from: "/salidas" });
@@ -476,6 +452,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 					<H1>Salidas</H1>
 					<SearchBar
 						key={barKey}
+						collapsible
 						suggestions={SUGGEST}
 						values={{
 							where: f.q,

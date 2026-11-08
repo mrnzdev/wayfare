@@ -1,5 +1,11 @@
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowRight, Clock, Lock, TriangleAlert } from "lucide-react";
+import {
+	ArrowRight,
+	ChevronDown,
+	Clock,
+	Lock,
+	TriangleAlert,
+} from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { Aside, H1, H3, Split } from "#/components/page";
 import { Alert, AlertDescription, AlertTitle } from "#/components/ui/alert";
@@ -164,6 +170,35 @@ export default function CheckoutPage({
 		});
 	}
 
+	const summary = (
+		<OrderSummary
+			title={t.title}
+			place={t.place}
+			tone={t.tone}
+			image={PHOTOS[t.id]?.[0].thumb}
+			rows={[
+				{ icon: "calendar", label: "Fechas", value: dates },
+				{ icon: "users", label: "Viajeros", value: travellers },
+			]}
+			lines={[
+				{
+					label: `${plural(adults, "adulto", "adultos")} × ${formatMoney(dep.price)}`,
+					amount: dep.price * adults,
+				},
+				...(children
+					? [
+							{
+								label: `${plural(children, "menor", "menores")} × ${formatMoney(detail.childPrice)}`,
+								amount: detail.childPrice * children,
+							},
+						]
+					: []),
+			]}
+			total={total}
+			note="Cancelás sin costo hasta 15 días antes."
+		/>
+	);
+
 	return (
 		<>
 			<header className="border-b bg-background">
@@ -191,6 +226,25 @@ export default function CheckoutPage({
 					/>
 					<H1 className="mt-8">Completá tus datos</H1>
 					<Split className="mt-8">
+						{/* Phones and tablets: one line with the trip and total, so the form starts in the first screen. */}
+						<details className="group -mt-4 rounded-lg bg-card shadow-[inset_0_0_0_1px_var(--line)] lg:hidden">
+							<summary className="flex cursor-pointer list-none items-center gap-3 rounded-lg px-4 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+								<span className="flex min-w-0 flex-1 flex-col">
+									<span className="truncate font-semibold">{t.title}</span>
+									<span className="text-small text-muted-foreground first-letter:uppercase">
+										{dates} · {travellers}
+									</span>
+								</span>
+								<span className="font-display text-h3 tabular-nums">
+									{formatMoney(total)}
+								</span>
+								<ChevronDown
+									className="size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+									aria-hidden
+								/>
+							</summary>
+							<div className="p-1 pt-0">{summary}</div>
+						</details>
 						<form
 							className="flex min-w-0 flex-col gap-12"
 							noValidate
@@ -345,6 +399,13 @@ export default function CheckoutPage({
 										{errors.terms}
 									</FieldError>
 								) : null}
+								{/* The summary is far above on phones: repeat the total where they confirm. */}
+								<p className="flex items-baseline justify-between font-semibold lg:hidden">
+									Total
+									<span className="font-display text-h2 tabular-nums">
+										{formatMoney(total)}
+									</span>
+								</p>
 								{/* aria-disabled (not disabled) while busy keeps focus on the button. */}
 								<Button
 									type="submit"
@@ -373,37 +434,8 @@ export default function CheckoutPage({
 								</p>
 							</div>
 						</form>
-						{/* Summary first on phones and tablets, so the trip is confirmed before the form */}
-						<Aside
-							aria-label="Resumen de la reserva"
-							className="max-lg:-order-1"
-						>
-							<OrderSummary
-								title={t.title}
-								place={t.place}
-								tone={t.tone}
-								image={PHOTOS[t.id]?.[0].thumb}
-								rows={[
-									{ icon: "calendar", label: "Fechas", value: dates },
-									{ icon: "users", label: "Viajeros", value: travellers },
-								]}
-								lines={[
-									{
-										label: `${plural(adults, "adulto", "adultos")} × ${formatMoney(dep.price)}`,
-										amount: dep.price * adults,
-									},
-									...(children
-										? [
-												{
-													label: `${plural(children, "menor", "menores")} × ${formatMoney(detail.childPrice)}`,
-													amount: detail.childPrice * children,
-												},
-											]
-										: []),
-								]}
-								total={total}
-								note="Cancelás sin costo hasta 15 días antes."
-							/>
+						<Aside aria-label="Resumen de la reserva" className="max-lg:hidden">
+							{summary}
 						</Aside>
 					</Split>
 				</div>

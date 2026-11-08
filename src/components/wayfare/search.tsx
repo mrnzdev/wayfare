@@ -1,6 +1,7 @@
-import { ArrowRight, ChevronDownIcon, X } from "lucide-react";
+import { ArrowRight, ChevronDownIcon, Search, X } from "lucide-react";
 import {
 	type ReactNode,
+	useEffect,
 	useId,
 	useMemo,
 	useState,
@@ -41,7 +42,14 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "#/components/ui/toggle-group";
 import { cn } from "#/lib/utils";
 import { Icon, type IconName } from "./icons";
-import { dateToIso, formatRange, isoToDate, normalize, plural } from "./lib";
+import {
+	cap,
+	dateToIso,
+	formatRange,
+	isoToDate,
+	normalize,
+	plural,
+} from "./lib";
 
 export type ComboboxOption = {
 	label: string;
@@ -182,7 +190,6 @@ function monthItems() {
 		return item;
 	});
 }
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export type WhenValue = { month: string; from: string; to: string };
 export type WhenInfo = {
@@ -386,9 +393,12 @@ export function SearchBar(p: {
 	onSelectSuggestion?: (o: ComboboxOption) => void;
 	placeholder?: string;
 	cta?: string;
+	/** Phones: a one-line summary of the search that opens the full bar, so results stay in view. */
+	collapsible?: boolean;
 	className?: string;
 }) {
 	const v = p.values || {};
+	const [expanded, setExpanded] = useState(false);
 	const id = useId();
 	const [where, setWhere] = useState(v.where || "");
 	const [when, setWhen] = useState<WhenValue>({
@@ -404,7 +414,13 @@ export function SearchBar(p: {
 	function submit(e: React.FormEvent<HTMLFormElement>) {
 		e.preventDefault();
 		p.onSearch?.({ where: where.trim(), who, ...when });
+		setExpanded(false);
 	}
+	const collapsed = p.collapsible && !expanded;
+	// Opening the bar removes its summary button: hand focus to the first field once it shows.
+	useEffect(() => {
+		if (expanded) document.getElementById(`${id}-where`)?.focus();
+	}, [expanded, id]);
 	// Each field is a rounded well inside the bar; the whole well highlights on hover and focus.
 	const field =
 		"flex min-w-0 flex-[1_1_168px] flex-col justify-center rounded-[24px] px-6 h-control-md transition-colors hover:bg-muted focus-within:bg-muted focus-within:shadow-[inset_0_0_0_2px_var(--focus)] max-lg:rounded-[calc(var(--radius-lg)-var(--spacing))] max-md:basis-full";
@@ -412,75 +428,102 @@ export function SearchBar(p: {
 	const bare =
 		"h-auto w-full rounded-none border-0 bg-transparent p-0 text-body font-medium shadow-none hover:border-0 focus-visible:outline-none data-[size=default]:h-auto data-[size=default]:rounded-none data-[size=default]:px-0";
 	return (
-		// biome-ignore lint/a11y/useSemanticElements: role="search" on the form is the widely supported equivalent of <search>
-		<form
-			className={cn(
-				"flex flex-wrap items-stretch gap-1 rounded-[28px] bg-card p-1 shadow-[inset_0_0_0_1px_var(--line),var(--shadow-raised)] max-lg:rounded-lg",
-				p.className,
-			)}
-			onSubmit={submit}
-			role="search"
-			aria-label="Buscar tours"
-		>
-			<div className={cn(field, "cursor-text")}>
-				<label htmlFor={`${id}-where`} className={label}>
-					Destino
-				</label>
-				<DestinationCombobox
-					id={`${id}-where`}
-					options={p.suggestions || []}
-					value={where}
-					onValueChange={setWhere}
-					onSelect={p.onSelectSuggestion}
-					placeholder={p.placeholder || "Destino o tour"}
+		<>
+			{collapsed ? (
+				<button
+					type="button"
 					className={cn(
-						bare,
-						"has-[[data-slot=input-group-control]:focus-visible]:outline-none *:data-[slot=input-group-control]:px-0",
+						"flex h-control-lg w-full items-center gap-3 rounded-pill bg-card px-5 text-left shadow-[inset_0_0_0_1px_var(--line),var(--shadow-raised)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:hidden",
+						p.className,
 					)}
-				/>
-			</div>
-			<div className={field}>
-				<span id={`${id}-when`} className={label}>
-					Cuándo
-				</span>
-				<WhenField
-					value={when}
-					onChange={setWhen}
-					info={p.when}
-					labelledBy={`${id}-when`}
-					className={bare}
-				/>
-			</div>
-			<div className={field}>
-				<span id={`${id}-who`} className={label}>
-					Personas
-				</span>
-				<Select
-					items={people}
-					value={who}
-					onValueChange={(x) => x && setWho(x as string)}
+					onClick={() => setExpanded(true)}
 				>
-					<SelectTrigger
-						aria-labelledby={`${id}-who`}
-						className={cn(bare, "justify-between")}
+					<Search
+						className="size-5 shrink-0 text-muted-foreground"
+						aria-hidden
+					/>
+					<span className="flex min-w-0 flex-col">
+						<span className="sr-only">Cambiar búsqueda: </span>
+						<span className="truncate font-semibold">
+							{where.trim() || "Cualquier destino"}
+						</span>
+						<span className="truncate text-small text-muted-foreground">
+							{whenLabel(when)} · {plural(Number(who), "persona", "personas")}
+						</span>
+					</span>
+				</button>
+			) : null}
+			{/* biome-ignore lint/a11y/useSemanticElements: role="search" on the form is the widely supported equivalent of <search> */}
+			<form
+				className={cn(
+					"flex flex-wrap items-stretch gap-1 rounded-[28px] bg-card p-1 shadow-[inset_0_0_0_1px_var(--line),var(--shadow-raised)] max-lg:rounded-lg",
+					collapsed && "max-md:hidden",
+					p.className,
+				)}
+				onSubmit={submit}
+				role="search"
+				aria-label="Buscar tours"
+			>
+				<div className={cn(field, "cursor-text")}>
+					<label htmlFor={`${id}-where`} className={label}>
+						Destino
+					</label>
+					<DestinationCombobox
+						id={`${id}-where`}
+						options={p.suggestions || []}
+						value={where}
+						onValueChange={setWhere}
+						onSelect={p.onSelectSuggestion}
+						placeholder={p.placeholder || "Destino o tour"}
+						className={cn(
+							bare,
+							"has-[[data-slot=input-group-control]:focus-visible]:outline-none *:data-[slot=input-group-control]:px-0",
+						)}
+					/>
+				</div>
+				<div className={field}>
+					<span id={`${id}-when`} className={label}>
+						Cuándo
+					</span>
+					<WhenField
+						value={when}
+						onChange={setWhen}
+						info={p.when}
+						labelledBy={`${id}-when`}
+						className={bare}
+					/>
+				</div>
+				<div className={field}>
+					<span id={`${id}-who`} className={label}>
+						Personas
+					</span>
+					<Select
+						items={people}
+						value={who}
+						onValueChange={(x) => x && setWho(x as string)}
 					>
-						<SelectValue />
-					</SelectTrigger>
-					<SelectContent alignItemWithTrigger={false}>
-						{people.map((n) => (
-							<SelectItem key={n.value} value={n.value}>
-								{n.label}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
-			</div>
-			{/* Below desktop the button takes its own full row so nothing sits alone */}
-			<Button type="submit" className="max-lg:basis-full">
-				{p.cta || "Buscar"}
-				<ArrowRight data-icon="inline-end" />
-			</Button>
-		</form>
+						<SelectTrigger
+							aria-labelledby={`${id}-who`}
+							className={cn(bare, "justify-between")}
+						>
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent alignItemWithTrigger={false}>
+							{people.map((n) => (
+								<SelectItem key={n.value} value={n.value}>
+									{n.label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				</div>
+				{/* Below desktop the button takes its own full row so nothing sits alone */}
+				<Button type="submit" className="max-lg:basis-full">
+					{p.cta || "Buscar"}
+					<ArrowRight data-icon="inline-end" />
+				</Button>
+			</form>
+		</>
 	);
 }
 

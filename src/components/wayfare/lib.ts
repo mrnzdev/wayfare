@@ -46,6 +46,8 @@ export function formatRange(from: string, to?: string) {
 		.replace(/\s*–\s*/, " – "); // Intl uses thin spaces, which vary by ICU version
 }
 
+export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 export function plural(n: number, one: string, many: string) {
 	return `${n} ${n === 1 ? one : many}`;
 }

@@ -35,6 +35,7 @@ import { Stepper } from "./forms";
 import { Icon, type IconName, WhatsAppIcon } from "./icons";
 import {
 	type Currency,
+	cap,
 	formatDate,
 	formatMoney,
 	hasRoom,
@@ -655,11 +656,42 @@ export function WaitlistPanel(p: WaitlistPanelProps) {
 	);
 }
 
+/** "Vie 8 ene · Garantizada": a departure's date and status, for tight spots (sticky bar, title row). */
+export function DepartureLine(p: { departure: Departure; className?: string }) {
+	const d = p.departure;
+	const status =
+		d.status === "guaranteed"
+			? { text: "Garantizada", cls: "text-lagoon" }
+			: d.status === "few"
+				? {
+						text:
+							d.spotsLeft === 1
+								? "Queda 1 lugar"
+								: `Quedan ${d.spotsLeft} lugares`,
+						cls: "text-brand-text",
+					}
+				: null;
+	return (
+		<span className={cn("text-small", p.className)}>
+			<span className="sr-only">Próxima salida: </span>
+			<span className="font-semibold">{cap(formatDate(d.date))}</span>
+			{status ? (
+				<span className={cn("font-semibold", status.cls)}>
+					{" "}
+					· {status.text}
+				</span>
+			) : null}
+		</span>
+	);
+}
+
 // ---- Sticky bar (phones and tablets) ----
 
 export function StickyBookingBar(p: {
 	priceFrom: number;
 	currency?: Currency;
+	/** The date to lead with: shows its status and its own price instead of "desde". */
+	departure?: Departure;
 	note?: string;
 	cta?: { label: string; href?: string; onClick?: () => void };
 	whatsapp?: string;
@@ -680,26 +712,43 @@ export function StickyBookingBar(p: {
 				p.className,
 			)}
 		>
-			<div className="flex min-w-0 flex-col gap-1">
-				<span className="type-label text-muted-foreground">
-					Desde ·{" "}
-					{p.note ? (
-						p.note
-					) : (
-						<>
-							{/* Narrow phones: "p/p" keeps the label on one line; screen readers still hear "por persona". */}
-							<span className="max-sm:sr-only">por persona</span>
+			{p.departure ? (
+				<div className="flex min-w-0 flex-col gap-0.5">
+					<DepartureLine departure={p.departure} className="max-sm:text-xs" />
+					<span className="font-display text-h3 whitespace-nowrap tabular-nums">
+						{formatMoney(p.departure.price, p.currency)}
+						<span className="font-sans text-small tracking-normal text-muted-foreground">
+							{/* Narrow phones: "/persona" keeps the price on one line; screen readers still hear "por persona". */}
+							<span className="max-sm:sr-only"> por persona</span>
 							<span className="hidden max-sm:inline" aria-hidden="true">
-								p/p
+								{" "}
+								/persona
 							</span>
-						</>
-					)}
-				</span>
-				<span className="font-display text-h3 whitespace-nowrap tabular-nums">
-					{formatMoney(p.priceFrom, p.currency)}
-				</span>
-			</div>
-			<div className="flex items-center gap-2">
+						</span>
+					</span>
+				</div>
+			) : (
+				<div className="flex min-w-0 flex-col gap-1">
+					<span className="type-label text-muted-foreground">
+						Desde ·{" "}
+						{p.note ? (
+							p.note
+						) : (
+							<>
+								{/* Narrow phones: "p/p" keeps the label on one line; screen readers still hear "por persona". */}
+								<span className="max-sm:sr-only">por persona</span>
+								<span className="hidden max-sm:inline" aria-hidden="true">
+									p/p
+								</span>
+							</>
+						)}
+					</span>
+					<span className="font-display text-h3 whitespace-nowrap tabular-nums">
+						{formatMoney(p.priceFrom, p.currency)}
+					</span>
+				</div>
+			)}
+			<div className="flex shrink-0 items-center gap-2">
 				{p.whatsapp ? (
 					<Button
 						variant="whatsapp"
@@ -724,12 +773,12 @@ export function StickyBookingBar(p: {
 						onClick={cta.onClick}
 					>
 						{cta.label}
-						<ArrowRight data-icon="inline-end" />
+						<ArrowRight data-icon="inline-end" className="max-sm:hidden" />
 					</Button>
 				) : (
 					<Button onClick={cta.onClick}>
 						{cta.label}
-						<ArrowRight data-icon="inline-end" />
+						<ArrowRight data-icon="inline-end" className="max-sm:hidden" />
 					</Button>
 				)}
 			</div>

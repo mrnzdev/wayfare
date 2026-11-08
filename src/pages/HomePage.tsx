@@ -129,7 +129,7 @@ export default function HomePage() {
 			<div className="container-page">
 				<section
 					aria-labelledby="hero-h"
-					className="grid items-center gap-8 pt-8 lg:grid-cols-2 lg:gap-16 lg:pt-12"
+					className="grid items-center gap-8 pt-8 lg:grid-cols-2 lg:gap-x-16 lg:pt-12"
 				>
 					<div className="flex flex-col gap-6">
 						<div className="flex flex-col gap-4">
@@ -154,7 +154,8 @@ export default function HomePage() {
 							reserva sin pagar por adelantado.
 						</Lead>
 					</div>
-					<div className="relative">
+					{/* Phones: the photo goes under the search, so "Buscar" makes the first screen. */}
+					<div className="relative max-lg:order-last">
 						<img
 							src={HERO.src}
 							srcSet={`${HERO.thumb} 800w, ${HERO.src} 1600w`}
@@ -184,29 +185,29 @@ export default function HomePage() {
 							) : null}
 						</WfLink>
 					</div>
+					<SearchBar
+						className="lg:col-span-2"
+						suggestions={SUGGEST}
+						when={WHEN}
+						onSearch={(v) =>
+							navigate({
+								to: "/salidas",
+								search: toSearch({
+									...toFilters({}),
+									q: v.where,
+									month: v.month,
+									from: v.from,
+									to: v.to,
+									who: Number(v.who) || 2,
+								}),
+							})
+						}
+						onSelectSuggestion={(o) =>
+							o.value &&
+							navigate({ to: "/tours/$slug", params: { slug: o.value } })
+						}
+					/>
 				</section>
-				<SearchBar
-					className="mt-8"
-					suggestions={SUGGEST}
-					when={WHEN}
-					onSearch={(v) =>
-						navigate({
-							to: "/salidas",
-							search: toSearch({
-								...toFilters({}),
-								q: v.where,
-								month: v.month,
-								from: v.from,
-								to: v.to,
-								who: Number(v.who) || 2,
-							}),
-						})
-					}
-					onSelectSuggestion={(o) =>
-						o.value &&
-						navigate({ to: "/tours/$slug", params: { slug: o.value } })
-					}
-				/>
 				<ul
 					aria-label="Por qué viajar con nosotros"
 					className="mt-12 grid grid-cols-1 gap-4 border-y py-6 text-small text-muted-foreground md:grid-cols-2 md:gap-6 lg:grid-cols-4"
