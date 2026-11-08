@@ -361,7 +361,7 @@ export default function HomePage() {
 					</div>
 				</Section>
 				<WhatsAppButton phone={AGENCY.whatsapp} floating className="lg:hidden">
-					WhatsApp
+					Consultar por WhatsApp
 				</WhatsAppButton>
 			</div>
 		</Page>

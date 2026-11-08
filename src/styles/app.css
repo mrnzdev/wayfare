@@ -86,6 +86,13 @@
 .maplibregl-ctrl-attrib a {
 	color: inherit;
 }
+/* Phones: the credit stays visible, on one small line instead of a two-line pill over the map. */
+@media (max-width: 479.98px) {
+	.maplibregl-ctrl-attrib.maplibregl-compact {
+		font-size: 10px;
+		line-height: 1.4;
+	}
+}
 .maplibregl-ctrl-attrib-button {
 	background-color: var(--paper-raised);
 }

@@ -58,7 +58,8 @@ import {
 } from "#/lib/search";
 import { cn } from "#/lib/utils";
 
-const PAGE = 9;
+// Enough that a regional catalog shows whole; "Mostrar más" only once it really grows.
+const PAGE = 24;
 const DURATIONS: { value: Duration; label: string }[] = [
 	{ value: "", label: "Todas" },
 	{ value: "1", label: "1 día" },
@@ -449,8 +450,9 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 	return (
 		<Page current="salidas">
 			<div className="container-page">
-				<div className="flex flex-col gap-6 pt-12">
-					<H1>Salidas</H1>
+				{/* Map view on desktop: the map is the page, so the title steps aside and the map starts higher. */}
+				<div className={cn("flex flex-col gap-6 pt-12", isMap && "lg:pt-6")}>
+					<H1 className={cn(isMap && "lg:sr-only")}>Salidas</H1>
 					<SearchBar
 						key={barKey}
 						collapsible
@@ -479,7 +481,12 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 						}
 					/>
 				</div>
-				<div className="mt-8 flex min-h-control-sm flex-col items-stretch justify-between gap-x-4 gap-y-3 md:mt-12 md:flex-row md:flex-wrap md:items-center">
+				<div
+					className={cn(
+						"mt-8 flex min-h-control-sm flex-col items-stretch justify-between gap-x-4 gap-y-3 md:mt-12 md:flex-row md:flex-wrap md:items-center",
+						isMap && "lg:mt-6",
+					)}
+				>
 					<h2
 						id="srch-count"
 						ref={countRef}
@@ -516,6 +523,8 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 						<ToggleGroup
 							variant="segment"
 							aria-label="Vista"
+							// Below desktop the floating "Ver mapa / Ver lista" button switches views.
+							className="max-lg:hidden"
 							value={[f.view]}
 							onValueChange={(v) =>
 								v.length && set({ view: v[0] as Filters["view"] })
@@ -528,7 +537,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 								<MapIcon /> Mapa
 							</ToggleGroupItem>
 						</ToggleGroup>
-						<div className="flex items-center gap-2 max-md:basis-full">
+						<div className="flex items-center gap-2">
 							<span
 								id="sort-l"
 								className="text-small text-muted-foreground max-md:sr-only"

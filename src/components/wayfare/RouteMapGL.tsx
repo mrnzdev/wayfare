@@ -20,6 +20,24 @@ import {
 } from "./map-style";
 import type { RouteStop } from "./tour";
 
+// Every stop has its name to the right of its pin: leave room on the right for the eastmost one,
+// in proportion on narrow maps so the route doesn't shrink to the middle.
+const fitPadding = (w: number) => ({
+	top: 64,
+	bottom: 64,
+	left: Math.min(56, w * 0.1),
+	right: Math.min(176, w * 0.35),
+});
+
+// Positron's place-name layers (their filters are expressions, so they can be extended).
+const PLACE_LABELS = [
+	"label_other",
+	"label_village",
+	"label_town",
+	"label_city",
+	"label_city_capital",
+];
+
 /** The tour's stops on a real map, joined by a dashed route, with the active stop highlighted. */
 export default function RouteMapGL(p: {
 	stops: RouteStop[];
@@ -89,10 +107,7 @@ export default function RouteMapGL(p: {
 			mapStyle={style}
 			initialViewState={{
 				bounds,
-				fitBoundsOptions: {
-					padding: { top: 56, bottom: 56, left: 72, right: 72 },
-					maxZoom: 11,
-				},
+				fitBoundsOptions: { padding: fitPadding(736), maxZoom: 11 },
 			}}
 			maxBounds={MAX_BOUNDS}
 			minZoom={5}
@@ -105,7 +120,28 @@ export default function RouteMapGL(p: {
 			attributionControl={false}
 			locale={MAP_LOCALE}
 			style={{ height: p.height }}
-			onLoad={(e) => e.target.touchZoomRotate.disableRotation()}
+			onLoad={(e) => {
+				const m = e.target;
+				m.touchZoomRotate.disableRotation();
+				// Refit for the real width: phones need smaller margins than the desktop column.
+				m.fitBounds(bounds, {
+					padding: fitPadding(m.getContainer().clientWidth),
+					maxZoom: 11,
+					duration: 0,
+				});
+				// Our pins carry the stop names: drop the base map's own label for those places,
+				// or each name shows twice, half under its pin.
+				const names = ["literal", p.stops.map((s) => s.name)];
+				for (const id of PLACE_LABELS) {
+					const f = m.getLayer(id) && m.getFilter(id);
+					if (f)
+						m.setFilter(id, [
+							"all",
+							f,
+							["!", ["in", ["get", "name"], names]],
+						] as never);
+				}
+			}}
 		>
 			<Source id="route-src" type="geojson" data={line}>
 				<Layer
@@ -148,10 +184,13 @@ export default function RouteMapGL(p: {
 							>
 								{i + 1}
 							</span>
+							{/* Always shown: the chip sits over the base map's own label for the place, so the two never clash. */}
 							<span
 								className={cn(
-									"absolute left-full ml-2 rounded-pill bg-card px-2.5 py-1 text-small font-semibold whitespace-nowrap text-foreground shadow-raised",
-									!on && "hidden group-hover/stop:inline",
+									"absolute left-full ml-2 rounded-pill bg-card px-2.5 py-1 text-small whitespace-nowrap shadow-raised",
+									on
+										? "font-semibold text-foreground"
+										: "text-muted-foreground group-hover/stop:text-foreground",
 								)}
 							>
 								{s.name}

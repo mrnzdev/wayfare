@@ -340,6 +340,14 @@ export default function TourPage({
 									<ReviewCard key={r.name} {...r} />
 								))}
 							</Grid>
+							{/* Say what is shown, so "128 opiniones" doesn't read as a missing list.
+							    ponytail: add "Ver más opiniones" (paged) once the reviews API exists. */}
+							{t.reviews > detail.reviews.length ? (
+								<p className="text-small text-muted-foreground">
+									Destacamos {detail.reviews.length} de las {t.reviews}{" "}
+									opiniones de viajeros de este tour.
+								</p>
+							) : null}
 						</section>
 					</Stack>
 					<Aside id="reservar" aria-label="Reserva" className="scroll-mt-6">
