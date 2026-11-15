@@ -1,11 +1,13 @@
 # Wayfare — tours por Uruguay
 
 Sitio para agencias de turismo uruguayas, construido sobre el design system **Wayfare**.
-TanStack Start (React 19, SSR) desplegado en Cloudflare Workers. Por ahora usa datos de ejemplo; el backend viene después.
+TanStack Start (React 19, SSR) desplegado en Cloudflare Workers. Los tours y sus salidas viven en Cloudflare D1 y la agencia los edita en `/admin`.
 
 ## Comandos
 
 ```bash
+pnpm db:migrate # crea las tablas en la base D1 local (una vez, y después de cada migración nueva)
+pnpm db:seed    # carga el catálogo de ejemplo en la base local (borra lo que haya de la agencia)
 pnpm dev        # http://localhost:3000 (genera tokens.css y arranca Vite)
 pnpm test       # tests de búsqueda, formatos y contraste de colores de marca (node --test)
 pnpm typecheck  # TypeScript estricto
@@ -29,9 +31,17 @@ src/
   routes/                   Rutas finas: validan la URL, cargan datos y renderizan la página
   lib/utils.ts              cn() configurado con la escala tipográfica y tamaños de Wayfare
   lib/search.ts             Filtros, URL ↔ filtros y reglas de búsqueda (puro, con tests)
-  data/                     Datos de ejemplo con la forma que devolverá el backend
+  lib/catalog.ts            Tipos del catálogo y cómo se arma un tour con sus salidas (agotado, lugares y etiqueta salen de las salidas)
+  lib/tour-input.ts         Validación de lo que manda el panel (puro, con tests)
+  lib/access.ts             Verificación del token de Cloudflare Access (puro, con tests)
+  server/catalog.ts         Lectura del catálogo desde D1 (server functions)
+  server/admin.ts           Panel: listar y editar tours y salidas, siempre detrás de requireAdmin
+  pages/admin/              Pantallas del panel
   data/agency.ts            La agencia: nombre, logo, contacto, políticas y contenido de la home
+  data/sample.ts            Catálogo de ejemplo: lo carga `pnpm db:seed` y lo usan los tests
+migrations/                 Esquema de D1 (tours y salidas, cada fila con agency_id)
 scripts/tokens.mjs          tokens.json → src/styles/tokens.css
+scripts/seed.ts             Catálogo de ejemplo → base D1 local
 ```
 
 ## Componentes (shadcn/ui)
@@ -53,6 +63,8 @@ scripts/tokens.mjs          tokens.json → src/styles/tokens.css
 | `/mis-viajes` (`?vacio=1` para el estado vacío) | Reservas del viajero |
 | `/creditos` | Autoría y licencia de cada foto |
 | `/sistema` | Sistema de diseño (componentes, colores, tipografía), sin indexar |
+| `/admin` | Panel de la agencia: tours (publicar, ocultar, editar) y sus salidas, detrás de Cloudflare Access |
+| `/admin/tours/$id` | Editar un tour y sus salidas (`nuevo` crea uno) |
 | cualquier otra | 404 con búsqueda y tours sugeridos (responde HTTP 404) |
 
 ## Convenciones
@@ -84,9 +96,17 @@ scripts/tokens.mjs          tokens.json → src/styles/tokens.css
 - MapLibre carga solo en el navegador y en su propio chunk (~1 MB). Su worker se copia a `public/maplibre/` con `scripts/maplibre-worker.mjs` (lo hacen `pnpm dev` y `pnpm build`).
 - Para tener los mosaicos propios: generar un extracto PMTiles de Uruguay, subirlo a R2 y apuntar la fuente `openmaptiles` ahí.
 
-## Pendiente (cuando llegue el backend)
+## Datos y panel
 
-- Reemplazar `src/data/*` por la API (agencias por dominio, tours, salidas, reservas, lista de espera).
+- **Base de datos:** Cloudflare D1, binding `DB` en `wrangler.jsonc`. Un tour guarda sus datos y el contenido de su página como JSON (siempre se leen y escriben enteros); las salidas son filas propias, porque se editan de a una y las reservas las van a referenciar. Toda fila tiene `agency_id` y toda consulta filtra por él.
+- **El sitio** carga el catálogo publicado en cada pedido (loader de `__root`, 1 minuto en caché en el navegador) y muestra solo las salidas desde hoy. Las páginas lo leen con `useCatalog()`; las funciones de búsqueda reciben los tours como parámetro.
+- **Producción, la primera vez:** `pnpm wrangler d1 create wayfare`, pegar el id que devuelve en `wrangler.jsonc` y `pnpm wrangler d1 migrations apply DB --remote`. Nunca correr `db:seed` contra producción.
+- **Acceso al panel (Cloudflare Access):** en Zero Trust → Access → Applications, crear una aplicación *Self-hosted* para `<dominio>/admin` con una política que permita los emails del personal de la agencia. Copiar el *Application Audience (AUD) tag* y el dominio del equipo (`<equipo>.cloudflareaccess.com`) a `ACCESS_AUD` y `ACCESS_TEAM_DOMAIN` en `wrangler.jsonc`. El servidor verifica el token de Access en cada pedido del panel (cabecera, o la cookie `CF_Authorization` en las llamadas a server functions) y exige que las escrituras salgan del propio sitio. Sin esas variables, el panel solo abre con `pnpm dev`; un build de producción lo rechaza.
+
+## Pendiente
+
+- Reservas reales (hoy el código `WF-XXXX` se genera en el navegador) con lugares que se descuentan de cada salida, pagos con Mercado Pago, emails. Cuando existan, borrar una salida con reservas tiene que estar bloqueado.
+- En el panel: recorrido (paradas del mapa), itinerario y opiniones; borrar tours; varias agencias (hoy `AGENCY` está en código y la base ya separa por `agency_id`).
 - Reserva real en checkout (hoy el código `WF-XXXX` se genera en el navegador), pagos con Mercado Pago, emails.
 - Idiomas EN/PT: no hay selector hasta que existan las traducciones (un control que no hace nada confunde).
 - Fotos propias de la agencia (R2 / Cloudflare Images) en lugar de las de Wikimedia Commons.

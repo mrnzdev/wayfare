@@ -1,0 +1,52 @@
+import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
+import { AgencyLogo } from "#/components/site";
+import { ButtonLink } from "#/components/wayfare";
+import { pageTitle } from "#/data/agency";
+import { adminSession } from "#/server/admin";
+
+// The agency's panel. Cloudflare Access signs people in before they get here; adminSession checks
+// its token again (src/server/admin.ts).
+export const Route = createFileRoute("/admin")({
+	loader: () => adminSession(),
+	head: () => ({
+		meta: [
+			{ title: pageTitle("Panel") },
+			{ name: "robots", content: "noindex" },
+		],
+	}),
+	component: AdminLayout,
+	errorComponent: ({ error }) => (
+		<main id="main" className="container-page py-24">
+			<h1 className="font-display text-h1">Panel</h1>
+			<p className="mt-4 text-muted-foreground">{(error as Error).message}</p>
+		</main>
+	),
+});
+
+function AdminLayout() {
+	const session = Route.useLoaderData();
+	return (
+		<div className="min-h-dvh bg-background">
+			<header className="border-b">
+				<div className="container-page flex h-header items-center gap-4">
+					<Link
+						to="/admin"
+						className="inline-flex items-center gap-3 rounded-sm no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+					>
+						<AgencyLogo size={22} />
+						<span className="type-label text-muted-foreground">Panel</span>
+					</Link>
+					<span className="ml-auto truncate text-small text-muted-foreground max-sm:hidden">
+						{session.email}
+					</span>
+					<ButtonLink href="/" variant="outline" size="sm">
+						Ver el sitio
+					</ButtonLink>
+				</div>
+			</header>
+			<main id="main" className="container-page pt-8 pb-24">
+				<Outlet />
+			</main>
+		</div>
+	);
+}
