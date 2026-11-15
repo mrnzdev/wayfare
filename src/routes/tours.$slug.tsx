@@ -1,7 +1,7 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { pageTitle } from "#/data/agency";
-import { getTourDetail } from "#/data/tours";
 import TourPage, { AVISOS, type TourSearch } from "#/pages/TourPage";
+import { getTourDetail } from "#/server/catalog";
 
 export const Route = createFileRoute("/tours/$slug")({
 	// Optional context from a search card: ?salida=colonia-2&personas=4
@@ -13,8 +13,8 @@ export const Route = createFileRoute("/tours/$slug")({
 			aviso: AVISOS.find((a) => a === s.aviso),
 		};
 	},
-	loader: ({ params }) => {
-		const detail = getTourDetail(params.slug);
+	loader: async ({ params }) => {
+		const detail = await getTourDetail({ data: params.slug });
 		if (!detail) throw notFound();
 		return detail;
 	},

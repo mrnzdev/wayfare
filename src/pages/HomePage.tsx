@@ -11,7 +11,7 @@ import {
 	Section,
 	SectionHeader,
 } from "#/components/page";
-import { Page, TourCardFor } from "#/components/site";
+import { Page, TourCardFor, useCatalog } from "#/components/site";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "#/components/ui/toggle-group";
@@ -29,7 +29,7 @@ import {
 } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
 import { PHOTOS } from "#/data/photos";
-import { SUGGEST, TOURS, TYPES } from "#/data/tours";
+import { suggestions, TYPES } from "#/lib/catalog";
 import {
 	facetCount,
 	nextDeparture,
@@ -45,13 +45,6 @@ const RATING = {
 	count: formatNumber(HOME.rating.count),
 };
 
-// Each tile links to a search and shows exactly how many results that search returns.
-const DESTINATIONS = HOME.destinations.map((d) => ({
-	...d,
-	count: results(toFilters(d.search)).length,
-	href: `/salidas?${new URLSearchParams(d.search)}`,
-}));
-
 // The rating leads the trust row; the rest is the agency's own copy.
 const TRUST = [
 	{
@@ -62,24 +55,31 @@ const TRUST = [
 	...HOME.trust,
 ] as const;
 
-// The featured departure comes from the same data as the cards and the booking panel.
 const HERO = PHOTOS[HOME.heroPhoto][0];
-const HERO_TOUR = TOURS.find((t) => t.id === HOME.heroTour) || TOURS[0];
-const HERO_DEP = nextDeparture(HERO_TOUR, { who: 2 });
-// "Cuándo" counts on the home page: every tour, for the default group of 2.
-const WHEN = whenInfo(toFilters({}));
 
 export default function HomePage() {
 	const navigate = useNavigate();
+	const { tours } = useCatalog();
+	// Each tile links to a search and shows exactly how many results that search returns.
+	const destinations = HOME.destinations.map((d) => ({
+		...d,
+		count: results(toFilters(d.search), tours).length,
+		href: `/salidas?${new URLSearchParams(d.search)}`,
+	}));
+	// The featured departure comes from the same data as the cards and the booking panel.
+	const heroTour = tours.find((t) => t.id === HOME.heroTour) || tours[0];
+	const heroDep = heroTour && nextDeparture(heroTour, { who: 2 });
+	// "Cuándo" counts on the home page: every tour, for the default group of 2.
+	const when = whenInfo(toFilters({}), tours);
 	const [types, setTypes] = useState<string[]>([]);
 	// "Próximas salidas" means soonest first: the same rules as /salidas sorted by next departure,
 	// so the chip counts match what the chips show.
 	const f = { ...toFilters({ orden: "date" }), types };
-	const list = results(f).slice(0, 6);
+	const list = results(f, tours).slice(0, 6);
 	const opts = TYPES.map((o) => ({
 		value: o.value,
 		label: o.label,
-		count: facetCount(f, "types", (t) => t.types.includes(o.value)),
+		count: facetCount(f, "types", (t) => t.types.includes(o.value), tours),
 	}));
 	return (
 		<Page current="">
@@ -117,31 +117,32 @@ export default function HomePage() {
 							fetchPriority="high"
 							className="block aspect-4/3 w-full rounded-lg object-cover object-[70%_center] lg:aspect-5/4"
 						/>
-						<WfLink
-							href={`/tours/${HERO_TOUR.id}`}
-							className="absolute right-4 bottom-4 left-4 flex flex-col gap-1 rounded-md bg-card p-4 text-foreground no-underline shadow-lift focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:right-auto md:bottom-6 md:left-6 md:max-w-70"
-						>
-							<Eyebrow>
-								Próxima salida · {formatDate(HERO_DEP?.date || "")}
-							</Eyebrow>
-							<strong className="font-display text-h3">
-								{HERO_TOUR.title}
-							</strong>
-							{HERO_DEP?.status === "few" ? (
-								<span className="text-small font-semibold text-brand-text">
-									Quedan {HERO_DEP.spotsLeft} lugares
-								</span>
-							) : HERO_DEP?.status === "guaranteed" ? (
-								<span className="text-small font-semibold text-lagoon">
-									Salida garantizada
-								</span>
-							) : null}
-						</WfLink>
+						{/* The featured tour, when the agency has one with dates (a new agency may have none yet). */}
+						{heroTour && heroDep ? (
+							<WfLink
+								href={`/tours/${heroTour.id}`}
+								className="absolute right-4 bottom-4 left-4 flex flex-col gap-1 rounded-md bg-card p-4 text-foreground no-underline shadow-lift focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:right-auto md:bottom-6 md:left-6 md:max-w-70"
+							>
+								<Eyebrow>Próxima salida · {formatDate(heroDep.date)}</Eyebrow>
+								<strong className="font-display text-h3">
+									{heroTour.title}
+								</strong>
+								{heroDep.status === "few" ? (
+									<span className="text-small font-semibold text-brand-text">
+										Quedan {heroDep.spotsLeft} lugares
+									</span>
+								) : heroDep.status === "guaranteed" ? (
+									<span className="text-small font-semibold text-lagoon">
+										Salida garantizada
+									</span>
+								) : null}
+							</WfLink>
+						) : null}
 					</div>
 					<SearchBar
 						className="lg:col-span-2"
-						suggestions={SUGGEST}
-						when={WHEN}
+						suggestions={suggestions(tours)}
+						when={when}
 						onSearch={(v) =>
 							navigate({
 								to: "/salidas",
@@ -226,7 +227,7 @@ export default function HomePage() {
 				<Section id="destinos" aria-labelledby="dest-h">
 					<SectionHeader id="dest-h" title="Destinos" />
 					<div className="-mx-(--gutter-page) flex snap-x snap-mandatory scroll-px-(--gutter-page) gap-4 overflow-x-auto px-(--gutter-page) [scrollbar-width:none] lg:mx-0 lg:grid lg:grid-cols-5 lg:gap-6 lg:overflow-visible lg:px-0">
-						{DESTINATIONS.map((d) => (
+						{destinations.map((d) => (
 							<WfLink
 								key={d.name}
 								href={d.href}

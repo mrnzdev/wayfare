@@ -5,6 +5,8 @@
 import type { BrandTheme } from "#/lib/brand";
 
 export type Agency = {
+	/** Key on every database row that belongs to this agency. */
+	id: string;
 	/** Name in page titles, emails, the footer and calendar files. */
 	name: string;
 	/** Domain the site runs on; also makes calendar event ids unique. */
@@ -29,6 +31,8 @@ export type Agency = {
 	social: { label: string; href: string }[];
 	registry: string;
 	policy: Policy;
+	/** Questions on every tour page. */
+	faq: { title: string; content: string }[];
 	/** Destination shortcuts in the footer. */
 	footerDestinations: { label: string; href: string }[];
 	home: Home;
@@ -91,6 +95,7 @@ const policy: Policy = {
 };
 
 export const AGENCY: Agency = {
+	id: "wayfare",
 	name: "Wayfare",
 	domain: "ejemplo.com.uy",
 	logo: { text: "wayfare" },
@@ -120,6 +125,22 @@ export const AGENCY: Agency = {
 	],
 	registry: "Agencia registrada en el Ministerio de Turismo · N.º 0000",
 	policy,
+	faq: [
+		{ title: "¿Qué pasa si llueve?", content: policy.weather },
+		{
+			title: "¿Puedo pagar en pesos o en cuotas?",
+			content: `Sí: pesos o dólares, hasta ${policy.installments} cuotas sin recargo con tarjeta, Mercado Pago, transferencia o efectivo en Abitab y Redpagos.`,
+		},
+		{
+			title: "¿Cuál es la política de cancelación?",
+			content: policy.cancellation,
+		},
+		{
+			title: "¿Es accesible para personas con movilidad reducida?",
+			content:
+				"El minibús y los alojamientos sí. Algunos caminos son irregulares: escribinos y adaptamos el recorrido.",
+		},
+	],
 	footerDestinations: [
 		{ label: "Colonia", href: "/salidas?region=Colonia" },
 		{ label: "Punta del Este", href: "/salidas?q=Punta%20del%20Este" },

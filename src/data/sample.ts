@@ -1,39 +1,18 @@
-import type {
-	ComboboxOption,
-	Departure,
-	ItineraryDay,
-	RouteStop,
-	Tone,
-} from "../components/wayfare/index.ts";
-import { normalize } from "../components/wayfare/lib.ts";
-import { AGENCY } from "./agency.ts";
-import { PHOTOS, type StockPhoto } from "./photos.ts";
+// Sample catalog standing in for an agency's own tours: scripts/seed.ts writes it to the local D1
+// database, and the tests run on it. Never seeded in production.
 
-// Sample data standing in for the database. Shapes match what the backend will return.
-export type TourType =
-	| "playa"
-	| "vino"
-	| "naturaleza"
-	| "ciudad"
-	| "estancias"
-	| "carnaval";
-export type Tour = {
+import type { Departure } from "../components/wayfare/booking.tsx";
+import type { RouteStop } from "../components/wayfare/tour.tsx";
+import {
+	assembleTour,
+	parseCoords,
+	type TourContent,
+	type TourData,
+} from "../lib/catalog.ts";
+
+// The sample's own shorthand: a badge and months it runs, from which departures are generated.
+type Raw = Omit<TourData, "isNew"> & {
 	id: string;
-	title: string;
-	place: string;
-	region: string;
-	keywords: string;
-	coords: string;
-	lat: number;
-	lng: number;
-	days: number;
-	groupSize: number;
-	pace?: string;
-	price: number;
-	rating: string;
-	reviews: number;
-	tone: Tone;
-	types: TourType[];
 	badge?: "new" | "guaranteed" | "few";
 	soldOut?: boolean;
 	months: string[];
@@ -56,7 +35,6 @@ const ALL_MONTHS = [
 ];
 const SUMMER = ["2026-12", "2027-01", "2027-02", "2027-03"];
 
-type Raw = Omit<Tour, "lat" | "lng">;
 const RAW: Raw[] = [
 	{
 		id: "colonia",
@@ -323,128 +301,12 @@ const RAW: Raw[] = [
 	},
 ];
 
-// Positions come from the coords label ("34.47° S 57.84° W") so the map and the cards never disagree.
-export const TOURS: Tour[] = RAW.map((t) => {
-	const m = t.coords.match(/([\d.]+)° S ([\d.]+)° W/) as RegExpMatchArray;
-	return { ...t, lat: -Number.parseFloat(m[1]), lng: -Number.parseFloat(m[2]) };
-});
-
-export const TYPES: { value: TourType; label: string }[] = [
-	{ value: "playa", label: "Playa" },
-	{ value: "vino", label: "Vino y bodegas" },
-	{ value: "naturaleza", label: "Naturaleza" },
-	{ value: "ciudad", label: "Ciudad" },
-	{ value: "estancias", label: "Estancias" },
-	{ value: "carnaval", label: "Carnaval" },
-];
-export const REGIONS = [
-	"Montevideo",
-	"Canelones",
-	"Colonia",
-	"Maldonado",
-	"Rocha",
-	"Sierras",
-	"Norte",
-];
-
-export function tourText(t: Tour) {
-	return normalize(`${t.title} ${t.place} ${t.region} ${t.keywords}`);
-}
-
-const DESTINOS = [
-	"Montevideo",
-	"Colonia del Sacramento",
-	"Carmelo",
-	"Punta del Este",
-	"José Ignacio",
-	"Piriápolis",
-	"Cabo Polonio",
-	"Punta del Diablo",
-	"Santa Teresa",
-	"Minas",
-	"Termas de Salto",
-	"Tacuarembó",
-	"Valle del Lunarejo",
-];
-
-// Suggestions for the destination search: places that have tours (with counts), then tours.
-export const SUGGEST: ComboboxOption[] = [
-	...DESTINOS.map((d) => ({
-		d,
-		n: TOURS.filter((t) => tourText(t).includes(normalize(d))).length,
-	}))
-		.filter((x) => x.n > 0)
-		.map((x) => ({
-			label: x.d,
-			group: "Destinos",
-			icon: "pin" as const,
-			hint: x.n === 1 ? "1 tour" : `${x.n} tours`,
-		})),
-	...TOURS.map((t) => ({
-		label: t.title,
-		group: "Tours",
-		icon: "route" as const,
-		hint: t.place,
-		keywords: t.keywords,
-		value: t.id,
-	})),
-];
-
-export function getTour(id: string) {
-	return TOURS.find((t) => t.id === id);
-}
-
-// ---- Tour detail ----
-export type TourDetail = {
-	tour: Tour;
-	intro: string;
-	facts: { icon: "clock" | "users" | "bus" | "globe" | "sun"; text: string }[];
-	departures: Departure[];
-	stops: RouteStop[];
-	itinerary: (ItineraryDay & { stop: number })[];
-	photos: StockPhoto[];
-	included: string[];
-	excluded: string[];
-	/** `map`: what to search on the map ("Abrir en el mapa"). */
-	meeting: { title: string; text: string; map: string };
-	faq: { title: string; content: string }[];
-	reviews: {
-		quote: string;
-		name: string;
-		origin: string;
-		date: string;
-		rating: number;
-	}[];
-	childPrice: number;
-	installments: number;
-	waitingCount?: number;
-};
-
 const MVD: RouteStop = {
 	name: "Montevideo",
 	lat: -34.906,
 	lng: -56.191,
 	day: "Salida",
 };
-const FAQ = [
-	{
-		title: "¿Qué pasa si llueve?",
-		content: AGENCY.policy.weather,
-	},
-	{
-		title: "¿Puedo pagar en pesos o en cuotas?",
-		content: `Sí: pesos o dólares, hasta ${AGENCY.policy.installments} cuotas sin recargo con tarjeta, Mercado Pago, transferencia o efectivo en Abitab y Redpagos.`,
-	},
-	{
-		title: "¿Cuál es la política de cancelación?",
-		content: AGENCY.policy.cancellation,
-	},
-	{
-		title: "¿Es accesible para personas con movilidad reducida?",
-		content:
-			"El minibús y los alojamientos sí. Algunos caminos son irregulares: escribinos y adaptamos el recorrido.",
-	},
-];
 const pad = (n: number) => String(n).padStart(2, "0");
 function addDays(iso: string, n: number) {
 	const [y, m, d] = iso.split("-").map(Number);
@@ -453,7 +315,7 @@ function addDays(iso: string, n: number) {
 }
 
 // One departure per month the tour runs (from this month on). Dates and statuses are sample data.
-function departuresFor(t: Tour): Departure[] {
+function departuresFor(t: Raw): Departure[] {
 	const months = t.months.filter((m) => m >= "2026-11");
 	return months.map((m, i) => {
 		const date = `${m}-${pad(8 + 7 * (i % 3))}`;
@@ -475,7 +337,7 @@ function departuresFor(t: Tour): Departure[] {
 	});
 }
 
-const COLONIA: Partial<TourDetail> = {
+const COLONIA: Partial<TourContent> & { departures: Departure[] } = {
 	intro:
 		"Tres días por el oeste: el Barrio Histórico de Colonia cuando se van los paseos del día, y Carmelo entre bodegas familiares, el río y bicicletas. Vamos en minibús desde Montevideo con un guía de la zona.",
 	departures: [
@@ -535,7 +397,6 @@ const COLONIA: Partial<TourDetail> = {
 			text: "Mañana libre en bici por la costa. Llegamos a Montevideo cerca de las 19 h.",
 		},
 	],
-	photos: PHOTOS.colonia,
 	included: [
 		"Traslados en minibús desde Montevideo",
 		"2 noches con desayuno",
@@ -564,42 +425,15 @@ const COLONIA: Partial<TourDetail> = {
 	],
 };
 
-/** A tour's scheduled departures. Cards, search filters and the booking panel all read this list. */
-export function departuresOf(t: Tour): Departure[] {
-	return t.id === "colonia" && COLONIA.departures
-		? COLONIA.departures
-		: departuresFor(t);
-}
-
-export function getTourDetail(id: string): TourDetail | undefined {
-	const t = getTour(id);
-	if (!t) return undefined;
-	const base: TourDetail = {
-		tour: t,
+function contentFor(t: Raw): TourContent {
+	const pos = parseCoords(t.coords) ?? { lat: -34.9, lng: -56.2 };
+	const base: TourContent = {
 		intro: `${t.days === 1 ? "Un día" : `${t.days} días`} en ${t.place} con un guía de la zona, en grupo de hasta ${t.groupSize} personas. Salimos desde Montevideo en minibús.`,
-		facts: [
-			{
-				icon: "clock",
-				text:
-					t.days === 1
-						? "1 día"
-						: `${t.days} días, ${t.days - 1} ${t.days - 1 === 1 ? "noche" : "noches"}`,
-			},
-			{ icon: "users", text: `Hasta ${t.groupSize} personas` },
-			{ icon: "bus", text: "Traslado en minibús" },
-			{ icon: "globe", text: "Guía en español, inglés y portugués" },
-			{
-				icon: "sun",
-				text: t.pace === "Activo" ? "Ritmo activo" : "Ritmo tranquilo",
-			},
-		],
-		departures: departuresOf(t),
 		stops: [
 			MVD,
 			{
 				name: t.place,
-				lat: t.lat,
-				lng: t.lng,
+				...pos,
 				day: t.days === 1 ? "Día 1" : `Días 1–${t.days}`,
 			},
 		],
@@ -620,7 +454,6 @@ export function getTourDetail(id: string): TourDetail | undefined {
 						: "Recorrido con el guía y tarde libre.",
 			stay: i < t.days - 1 ? `Alojamiento en ${t.place}` : undefined,
 		})),
-		photos: PHOTOS[t.id],
 		included: [
 			"Traslados en minibús desde Montevideo",
 			...(t.days > 1
@@ -636,7 +469,6 @@ export function getTourDetail(id: string): TourDetail | undefined {
 			text: "Bv. Artigas 1825, Montevideo. Llegá 15 minutos antes.",
 			map: "Terminal Tres Cruces, Montevideo",
 		},
-		faq: FAQ,
 		reviews: [
 			{
 				rating: 5,
@@ -647,28 +479,36 @@ export function getTourDetail(id: string): TourDetail | undefined {
 			},
 		],
 		childPrice: Math.round(t.price * 0.7),
-		installments: AGENCY.policy.installments,
 		waitingCount: t.soldOut ? 12 : undefined,
 	};
-	if (id === "colonia")
-		return {
-			...base,
-			...COLONIA,
-			meeting: {
-				title: "Terminal Tres Cruces, puerta 2 · 7:30 h",
-				text: "Bv. Artigas 1825, Montevideo. Si venís del interior, te esperamos en Colonia a las 10:00 h.",
-				map: "Terminal Tres Cruces, Montevideo",
-			},
-			childPrice: 350,
-		} as TourDetail;
-	return base;
+	if (t.id !== "colonia") return base;
+	const { departures: _, ...colonia } = COLONIA;
+	return {
+		...base,
+		...colonia,
+		meeting: {
+			title: "Terminal Tres Cruces, puerta 2 · 7:30 h",
+			text: "Bv. Artigas 1825, Montevideo. Si venís del interior, te esperamos en Colonia a las 10:00 h.",
+			map: "Terminal Tres Cruces, Montevideo",
+		},
+		childPrice: 350,
+	};
 }
 
-export function related(t: Tour, n = 3) {
-	return TOURS.filter(
-		(x) =>
-			x.id !== t.id &&
-			!x.soldOut &&
-			(x.region === t.region || x.types.some((y) => t.types.includes(y))),
-	).slice(0, n);
-}
+/** The sample catalog as database rows. */
+export const SAMPLE = RAW.map((r) => {
+	const { id, badge, soldOut: _s, months: _m, spots: _p, ...rest } = r;
+	const data: TourData = {
+		...rest,
+		...(badge === "new" ? { isNew: true } : {}),
+	};
+	const departures = (
+		id === "colonia" ? COLONIA.departures : departuresFor(r)
+	).map((d) => ({ ...d, status: d.status ?? "available" }));
+	return { id, data, content: contentFor(r), departures };
+});
+
+/** The sample catalog as the site sees it (tests). */
+export const SAMPLE_TOURS = SAMPLE.map((r) =>
+	assembleTour(r.id, r.data, r.departures),
+);

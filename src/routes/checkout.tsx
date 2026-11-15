@@ -1,8 +1,8 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { hasRoom } from "#/components/wayfare";
 import { pageTitle } from "#/data/agency";
-import { getTourDetail } from "#/data/tours";
 import CheckoutPage, { type CheckoutSearch } from "#/pages/CheckoutPage";
+import { getTourDetail } from "#/server/catalog";
 
 const count = (v: unknown, min: number, fallback: number) =>
 	Number.isInteger(Number(v)) && Number(v) >= min ? Number(v) : fallback;
@@ -15,9 +15,9 @@ export const Route = createFileRoute("/checkout")({
 		menores: count(s.menores, 0, 0),
 	}),
 	loaderDeps: ({ search }) => search,
-	loader: ({ deps }) => {
+	loader: async ({ deps }) => {
 		// Without a tour there is nothing to check out: send people to choose one.
-		const detail = getTourDetail(deps.tour);
+		const detail = await getTourDetail({ data: deps.tour });
 		if (!detail) throw redirect({ to: "/salidas" });
 		// An unknown, sold-out or too-small date (old or edited link): back to the tour to pick
 		// another, with the group kept. Dates without room for it show there as unavailable.

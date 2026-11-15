@@ -12,6 +12,7 @@ import { AGENCY, pageTitle } from "#/data/agency";
 import { brandCss, fontsHref } from "#/lib/brand";
 import { THEME_COLOR, THEME_SCRIPT } from "#/lib/theme";
 import NotFoundPage from "#/pages/NotFoundPage";
+import { getCatalog } from "#/server/catalog";
 import appCss from "../styles/app.css?url";
 
 const isNotFound = (m?: { routeId: string; loaderData?: unknown }) =>
@@ -58,6 +59,10 @@ export const Route = createRootRoute({
 			{ rel: "stylesheet", href: appCss },
 		],
 	}),
+	// The agency's catalog: every page lists, searches or links tours. Fresh for a minute, so
+	// navigating doesn't refetch it each time.
+	loader: () => getCatalog(),
+	staleTime: 60_000,
 	shellComponent: RootDocument,
 	component: Outlet,
 	notFoundComponent: NotFoundPage,

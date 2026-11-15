@@ -21,7 +21,7 @@ import {
 	Split,
 	Stack,
 } from "#/components/page";
-import { badge, Page, TourCardFor } from "#/components/site";
+import { badge, Page, TourCardFor, useCatalog } from "#/components/site";
 import {
 	Accordion,
 	AccordionContent,
@@ -58,13 +58,16 @@ import {
 	Itinerary,
 	mapsHref,
 	ReviewCard,
+	RouteArt,
 	RouteMap,
 	StickyBookingBar,
+	TONE,
 	WfLink,
 } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
-import { related, type TourDetail } from "#/data/tours";
+import { related, type TourDetail } from "#/lib/catalog";
 import { nextDeparture } from "#/lib/search";
+import { cn } from "#/lib/utils";
 
 // Waitlist months: the tour's own season (from its first date, three months on), never a fixed list.
 const monthName = new Intl.DateTimeFormat("es-UY", { month: "long" });
@@ -103,7 +106,10 @@ export default function TourPage({
 	const [act, setAct] = useState(1);
 	const [saved, setSaved] = useState(false);
 	const firstDay = detail.itinerary.findIndex((d) => d.stop === act);
-	const more = related(t);
+	const more = related(t, useCatalog().tours);
+	const hasPhotos = detail.photos.length > 0;
+	// A rating only shows once someone has rated the tour.
+	const hasReviews = t.reviews > 0 && detail.reviews.length > 0;
 	// The date to lead with: the one picked in the search, else the next with room for the group.
 	const lead =
 		detail.departures.find(
@@ -192,35 +198,48 @@ export default function TourPage({
 						</BreadcrumbItem>
 					</BreadcrumbList>
 				</Breadcrumb>
-				<Gallery
-					title={t.title}
-					actions={actions(true)}
-					photos={detail.photos.map((p) => ({
-						src: p.src,
-						thumb: p.thumb,
-						alt: p.alt,
-						credit: (
-							<>
-								Foto:{" "}
-								<a
-									href={p.credit.page}
-									target="_blank"
-									rel="noopener noreferrer"
-								>
-									{p.credit.artist}
-								</a>{" "}
-								·{" "}
-								<a
-									href={p.credit.licenseUrl}
-									target="_blank"
-									rel="noopener noreferrer"
-								>
-									{p.credit.license}
-								</a>
-							</>
-						),
-					}))}
-				/>
+				{/* A tour without photos yet (new in the admin) shows its route art, not an empty mosaic. */}
+				{hasPhotos ? (
+					<Gallery
+						title={t.title}
+						actions={actions(true)}
+						photos={detail.photos.map((p) => ({
+							src: p.src,
+							thumb: p.thumb,
+							alt: p.alt,
+							credit: (
+								<>
+									Foto:{" "}
+									<a
+										href={p.credit.page}
+										target="_blank"
+										rel="noopener noreferrer"
+									>
+										{p.credit.artist}
+									</a>{" "}
+									·{" "}
+									<a
+										href={p.credit.licenseUrl}
+										target="_blank"
+										rel="noopener noreferrer"
+									>
+										{p.credit.license}
+									</a>
+								</>
+							),
+						}))}
+					/>
+				) : (
+					<div
+						aria-hidden
+						className={cn(
+							"h-40 overflow-hidden rounded-lg md:h-56",
+							TONE[t.tone],
+						)}
+					>
+						<RouteArt title={t.title} />
+					</div>
+				)}
 				<div className="mt-8 flex flex-wrap items-end justify-between gap-4">
 					<div className="flex min-w-0 flex-1 flex-col gap-2">
 						<Eyebrow>{t.place}</Eyebrow>
@@ -231,11 +250,18 @@ export default function TourPage({
 							) : (
 								badge(t.badge)
 							)}
-							<a className={`${inlineLink} ml-2`} href="#opiniones">
-								★ {t.rating.replace(".", ",")} · {t.reviews} opiniones
-							</a>
+							{hasReviews ? (
+								<a className={`${inlineLink} ml-2`} href="#opiniones">
+									★ {t.rating.replace(".", ",")} · {t.reviews} opiniones
+								</a>
+							) : null}
 							{/* Wider screens: on the badge line. Phones: over the photo (see Gallery). */}
-							<div className="-my-2 ml-auto flex max-md:hidden">
+							<div
+								className={cn(
+									"-my-2 ml-auto flex",
+									hasPhotos && "max-md:hidden",
+								)}
+							>
 								{actions(false)}
 							</div>
 						</div>
@@ -334,36 +360,38 @@ export default function TourPage({
 								))}
 							</Accordion>
 						</section>
-						<section
-							id="opiniones"
-							aria-labelledby="op-h"
-							className="flex scroll-mt-6 flex-col gap-6"
-						>
-							<div className="flex flex-col gap-2">
-								<H3 id="op-h">Opiniones</H3>
-								<p className="flex items-baseline gap-2">
-									<b className="font-display text-h1">
-										{t.rating.replace(".", ",")}
-									</b>
-									<span className="text-muted-foreground">
-										de 5 · {t.reviews} opiniones
-									</span>
-								</p>
-							</div>
-							<Grid two>
-								{detail.reviews.map((r) => (
-									<ReviewCard key={r.name} {...r} />
-								))}
-							</Grid>
-							{/* Say what is shown, so "128 opiniones" doesn't read as a missing list.
+						{hasReviews ? (
+							<section
+								id="opiniones"
+								aria-labelledby="op-h"
+								className="flex scroll-mt-6 flex-col gap-6"
+							>
+								<div className="flex flex-col gap-2">
+									<H3 id="op-h">Opiniones</H3>
+									<p className="flex items-baseline gap-2">
+										<b className="font-display text-h1">
+											{t.rating.replace(".", ",")}
+										</b>
+										<span className="text-muted-foreground">
+											de 5 · {t.reviews} opiniones
+										</span>
+									</p>
+								</div>
+								<Grid two>
+									{detail.reviews.map((r) => (
+										<ReviewCard key={r.name} {...r} />
+									))}
+								</Grid>
+								{/* Say what is shown, so "128 opiniones" doesn't read as a missing list.
 							    ponytail: add "Ver más opiniones" (paged) once the reviews API exists. */}
-							{t.reviews > detail.reviews.length ? (
-								<p className="text-small text-muted-foreground">
-									Destacamos {detail.reviews.length} de las {t.reviews}{" "}
-									opiniones de viajeros de este tour.
-								</p>
-							) : null}
-						</section>
+								{t.reviews > detail.reviews.length ? (
+									<p className="text-small text-muted-foreground">
+										Destacamos {detail.reviews.length} de las {t.reviews}{" "}
+										opiniones de viajeros de este tour.
+									</p>
+								) : null}
+							</section>
+						) : null}
 					</Stack>
 					<Aside id="reservar" aria-label="Reserva" className="scroll-mt-6">
 						{search?.aviso ? (

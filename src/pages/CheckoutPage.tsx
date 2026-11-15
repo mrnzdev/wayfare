@@ -48,7 +48,7 @@ import {
 } from "#/components/wayfare";
 import { AGENCY, TERMS } from "#/data/agency";
 import { PHOTOS } from "#/data/photos";
-import type { TourDetail } from "#/data/tours";
+import type { TourDetail } from "#/lib/catalog";
 
 export type CheckoutSearch = {
 	tour: string;

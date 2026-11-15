@@ -16,7 +16,9 @@
     "deploy": "pnpm run build && wrangler deploy",
     "typecheck": "tsc --noEmit",
     "test": "node --test src/**/*.test.ts",
-    "tokens": "node scripts/tokens.mjs"
+    "tokens": "node scripts/tokens.mjs",
+    "db:migrate": "wrangler d1 migrations apply DB --local",
+    "db:seed": "node scripts/seed.ts"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",

@@ -2,7 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { List, Map as MapIcon, Search, SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { H1, useStickySide } from "#/components/page";
-import { Page, TourCardFor } from "#/components/site";
+import { Page, TourCardFor, useCatalog } from "#/components/site";
 import { Button } from "#/components/ui/button";
 import {
 	Empty,
@@ -41,14 +41,12 @@ import {
 	WhatsAppButton,
 } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
-import { getTour, REGIONS, SUGGEST, TOURS, TYPES } from "#/data/tours";
+import { priceRange, regionsOf, suggestions, TYPES } from "#/lib/catalog";
 import {
 	type Duration,
 	durOk,
 	type Filters,
 	facetCount,
-	MAX_PRICE,
-	MIN_PRICE,
 	results,
 	type SalidasSearch,
 	type Sort,
@@ -158,6 +156,10 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 	const navigate = useNavigate({ from: "/salidas" });
 	const [sideRef, sideTop] = useStickySide();
 	const f = toFilters(search);
+	const { tours } = useCatalog();
+	// The price slider spans this agency's catalog; at its top it means "any price".
+	const prices = priceRange(tours);
+	const anyPrice = Number.POSITIVE_INFINITY;
 	const [shown, setShown] = useState(PAGE);
 	const [sheetOpen, setSheetOpen] = useState(false);
 	const [barKey, setBarKey] = useState(0);
@@ -187,7 +189,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 		}
 	});
 
-	const res = results(f);
+	const res = results(f, tours);
 	const visible = res.slice(0, shown);
 
 	// Everything that narrows results, as removable chips (search terms included, so nothing is hidden).
@@ -237,11 +239,11 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 			label: v,
 			patch: { regions: f.regions.filter((x) => x !== v) },
 		});
-	if (f.price < MAX_PRICE)
+	if (f.price < prices.max)
 		chips.push({
 			key: "p",
 			label: `Hasta ${formatMoney(f.price)}`,
-			patch: { price: MAX_PRICE },
+			patch: { price: anyPrice },
 		});
 	if (f.guaranteed)
 		chips.push({
@@ -266,7 +268,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 				types: [],
 				dur: "",
 				regions: [],
-				price: MAX_PRICE,
+				price: anyPrice,
 				avail: true,
 				guaranteed: false,
 				area: null,
@@ -280,13 +282,13 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 			types: [],
 			dur: "",
 			regions: [],
-			price: MAX_PRICE,
+			price: anyPrice,
 			avail: true,
 			guaranteed: false,
 		});
 
 	const priceText = (v: number) =>
-		v >= MAX_PRICE ? "Cualquier precio" : `Hasta ${formatMoney(v)}`;
+		v >= prices.max ? "Cualquier precio" : `Hasta ${formatMoney(v)}`;
 	const panel = (
 		<>
 			<FilterGroup title="Disponibilidad">
@@ -302,7 +304,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 					checked={f.guaranteed}
 					disabled={
 						!f.guaranteed &&
-						!facetCount(f, "guaranteed", (t) => t.badge === "guaranteed")
+						!facetCount(f, "guaranteed", (t) => t.badge === "guaranteed", tours)
 					}
 					onChange={(v) => set({ guaranteed: v })}
 				/>
@@ -315,7 +317,12 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 					onChange={(types) => set({ types })}
 					options={TYPES.map((o) => ({
 						...o,
-						count: facetCount(f, "types", (t) => t.types.includes(o.value)),
+						count: facetCount(
+							f,
+							"types",
+							(t) => t.types.includes(o.value),
+							tours,
+						),
 					}))}
 				/>
 			</FilterGroup>
@@ -327,17 +334,20 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 					onChange={(v) => set({ dur: (v[0] || "") as Duration })}
 					options={DURATIONS.filter((o) => o.value).map((o) => ({
 						...o,
-						count: facetCount(f, "dur", (t) => durOk(t, o.value)),
+						count: facetCount(f, "dur", (t) => durOk(t, o.value), tours),
 					}))}
 				/>
 			</FilterGroup>
 			<FilterGroup title="Precio por persona" summary={priceText(f.price)}>
 				<Slider
-					min={MIN_PRICE}
-					max={MAX_PRICE}
+					min={prices.min}
+					max={prices.max}
 					step={10}
-					value={[f.price]}
-					onValueChange={(v) => set({ price: (v as number[])[0] })}
+					value={[Math.min(f.price, prices.max)]}
+					onValueChange={(v) => {
+						const p = (v as number[])[0];
+						set({ price: p >= prices.max ? anyPrice : p });
+					}}
 					aria-label="Precio máximo por persona"
 					getAriaValueText={(_, v) => priceText(v)}
 				/>
@@ -348,10 +358,10 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 					multiple
 					value={f.regions}
 					onChange={(regions) => set({ regions })}
-					options={REGIONS.map((r) => ({
+					options={regionsOf(tours).map((r) => ({
 						value: r,
 						label: r,
-						count: facetCount(f, "regions", (t) => t.region === r),
+						count: facetCount(f, "regions", (t) => t.region === r, tours),
 					}))}
 				/>
 			</FilterGroup>
@@ -373,7 +383,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 					]
 				: []),
 		]
-			.map((c) => ({ c, n: results({ ...f, ...c.patch }).length }))
+			.map((c) => ({ c, n: results({ ...f, ...c.patch }, tours).length }))
 			.filter((x) => x.n > 0)
 			.sort((a, b) => b.n - a.n)
 			.slice(0, 2);
@@ -456,7 +466,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 					<SearchBar
 						key={barKey}
 						collapsible
-						suggestions={SUGGEST}
+						suggestions={suggestions(tours)}
 						values={{
 							where: f.q,
 							month: f.month,
@@ -464,7 +474,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 							to: f.to,
 							who: String(f.who),
 						}}
-						when={whenInfo(f)}
+						when={whenInfo(f, tours)}
 						onSearch={(v) => {
 							set({
 								q: v.where,
@@ -639,7 +649,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 									)
 								}
 								renderPopup={(it) => {
-									const t = getTour(it.id) || TOURS[0];
+									const t = tours.find((x) => x.id === it.id) || tours[0];
 									return (
 										<TourCardFor
 											tour={t}

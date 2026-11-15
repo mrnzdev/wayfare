@@ -33,7 +33,7 @@ import {
 	WhatsAppButton,
 } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
-import type { TourDetail } from "#/data/tours";
+import type { TourDetail } from "#/lib/catalog";
 import type { CheckoutSearch } from "./CheckoutPage";
 
 export type ConfirmationSearch = CheckoutSearch & {

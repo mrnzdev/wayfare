@@ -4,7 +4,7 @@ import type { Departure } from "../components/wayfare/booking.tsx";
 import { hasRoom, normalize } from "../components/wayfare/lib.ts";
 import type { WhenInfo } from "../components/wayfare/search.tsx";
 import type { Bounds } from "../components/wayfare/TourMap.tsx";
-import { departuresOf, TOURS, type Tour, tourText } from "../data/tours.ts";
+import { type Tour, tourText } from "./catalog.ts";
 
 export type Sort = "relevance" | "date" | "price-asc" | "price-desc" | "rating";
 export type Duration = "" | "1" | "2-3" | "4+";
@@ -45,11 +45,6 @@ export type SalidasSearch = {
 	zona?: string;
 };
 
-export const MIN_PRICE =
-	Math.floor(Math.min(...TOURS.map((t) => t.price)) / 10) * 10;
-export const MAX_PRICE =
-	Math.ceil(Math.max(...TOURS.map((t) => t.price)) / 50) * 50;
-
 const SORTS = ["date", "price-asc", "price-desc", "rating"] as const;
 const DURATIONS = ["1", "2-3", "4+"] as const;
 
@@ -85,7 +80,8 @@ export function validateSalidasSearch(
 		out.duracion = str(raw.duracion) as SalidasSearch["duracion"];
 	if (str(raw.region)) out.region = str(raw.region);
 	const price = num(raw.precio);
-	if (price && price >= MIN_PRICE && price < MAX_PRICE) out.precio = price;
+	// The catalog's price range isn't known here: any positive price is a limit (the page clamps it).
+	if (price && price > 0) out.precio = Math.round(price);
 	if (
 		raw.agotadas === true ||
 		raw.agotadas === "true" ||
@@ -118,7 +114,7 @@ export function toFilters(s: SalidasSearch): Filters {
 		types: s.tipo ? s.tipo.split(",") : [],
 		dur: s.duracion || "",
 		regions: s.region ? s.region.split(",") : [],
-		price: s.precio || MAX_PRICE,
+		price: s.precio || Number.POSITIVE_INFINITY,
 		avail: !s.agotadas,
 		guaranteed: !!s.garantizada,
 		sort: s.orden || "relevance",
@@ -137,7 +133,7 @@ export function toSearch(f: Filters): SalidasSearch {
 		tipo: f.types.join(","),
 		duracion: f.dur,
 		region: f.regions.join(","),
-		precio: f.price,
+		precio: Number.isFinite(f.price) ? f.price : undefined,
 		agotadas: !f.avail,
 		garantizada: f.guaranteed,
 		orden: f.sort,
@@ -186,7 +182,7 @@ export function matches(t: Tour, f: Filters, skip?: Facet) {
 	if (
 		skip !== "month" &&
 		(f.month || f.from) &&
-		!departuresOf(t).some((d) => inWhen(d, f))
+		!t.departures.some((d) => inWhen(d, f))
 	)
 		return false;
 	if (
@@ -223,7 +219,7 @@ export function nextDeparture(
 	t: Tour,
 	f: When & { who: number },
 ): Departure | undefined {
-	const deps = departuresOf(t).filter((d) => inWhen(d, f));
+	const deps = t.departures.filter((d) => inWhen(d, f));
 	return deps.find((d) => hasRoom(d, f.who)) ?? deps[0];
 }
 
@@ -240,7 +236,7 @@ const BY: Record<Sort, (a: Tour, b: Tour, f: Filters) => number> = {
 };
 
 // Sold-out tours always go last: still findable, never in the way.
-export function results(f: Filters, tours: Tour[] = TOURS) {
+export function results(f: Filters, tours: Tour[]) {
 	return tours
 		.filter((t) => matches(t, f))
 		.sort(
@@ -254,30 +250,30 @@ export function facetCount(
 	f: Filters,
 	skip: Facet,
 	test: (t: Tour) => boolean,
-	tours: Tour[] = TOURS,
+	tours: Tour[],
 ) {
 	return tours.filter((t) => matches(t, f, skip) && test(t)).length;
 }
 
 /** For the "Cuándo" picker: how many tours a choice of dates would give, keeping every other filter. */
-export function whenCount(f: Filters, w: When, tours: Tour[] = TOURS) {
+export function whenCount(f: Filters, w: When, tours: Tour[]) {
 	const g = { ...f, month: "", from: "", to: "", ...w };
 	return tours.filter((t) => matches(t, g)).length;
 }
 
 /** Start dates with a departure that has room for the group, among tours that pass the other filters. */
-export function departureDays(f: Filters, tours: Tour[] = TOURS) {
+export function departureDays(f: Filters, tours: Tour[]) {
 	const days = new Set<string>();
 	for (const t of tours)
 		if (matches(t, f, "month"))
-			for (const d of departuresOf(t)) if (hasRoom(d, f.who)) days.add(d.date);
+			for (const d of t.departures) if (hasRoom(d, f.who)) days.add(d.date);
 	return [...days].sort();
 }
 
 /** Everything the "Cuándo" picker shows for the current filters. */
-export function whenInfo(f: Filters): WhenInfo {
+export function whenInfo(f: Filters, tours: Tour[]): WhenInfo {
 	return {
-		count: (w) => whenCount(f, w),
-		days: departureDays(f),
+		count: (w) => whenCount(f, w, tours),
+		days: departureDays(f, tours),
 	};
 }

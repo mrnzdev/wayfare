@@ -1,8 +1,8 @@
-import { Link } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AGENCY } from "#/data/agency";
 import { PHOTOS } from "#/data/photos";
-import { departuresOf, type Tour } from "#/data/tours";
+import type { Catalog, Tour } from "#/lib/catalog";
 import { inWhen, nextDeparture, type When } from "#/lib/search";
 import { cn } from "#/lib/utils";
 import { Badge } from "./ui/badge";
@@ -44,6 +44,10 @@ export function AppLink({ href, ...rest }: LinkProps) {
 	);
 }
 
+const root = getRouteApi("__root__");
+/** The agency's catalog (tours with upcoming departures), loaded once by the root route. */
+export const useCatalog = (): Catalog => root.useLoaderData();
+
 export function badge(b?: Tour["badge"]) {
 	if (b === "new") return <Badge variant="citron">Nueva ruta</Badge>;
 	if (b === "guaranteed")
@@ -69,7 +73,7 @@ export function TourCardFor({
 } & Partial<TourCardProps>) {
 	const ctx = search || { who: 1 };
 	const departure = nextDeparture(t, ctx);
-	const open = departuresOf(t).filter(
+	const open = t.departures.filter(
 		(d) => d.status !== "soldout" && inWhen(d, ctx),
 	);
 	const moreDates = Math.max(
@@ -89,7 +93,8 @@ export function TourCardFor({
 			groupSize={t.groupSize}
 			pace={t.pace}
 			price={t.price}
-			rating={t.rating}
+			// No stars until someone has rated it.
+			rating={t.reviews > 0 ? t.rating : undefined}
 			reviews={t.reviews}
 			tone={t.tone}
 			soldOut={t.soldOut}

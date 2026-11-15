@@ -1,9 +1,9 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { pageTitle } from "#/data/agency";
-import { getTourDetail } from "#/data/tours";
 import ConfirmationPage, {
 	type ConfirmationSearch,
 } from "#/pages/ConfirmationPage";
+import { getTourDetail } from "#/server/catalog";
 
 export const Route = createFileRoute("/confirmacion")({
 	validateSearch: (s: Record<string, unknown>): ConfirmationSearch => ({
@@ -18,8 +18,8 @@ export const Route = createFileRoute("/confirmacion")({
 		cuotas: Number(s.cuotas) || undefined,
 	}),
 	loaderDeps: ({ search }) => ({ tour: search.tour, codigo: search.codigo }),
-	loader: ({ deps }) => {
-		const detail = getTourDetail(deps.tour);
+	loader: async ({ deps }) => {
+		const detail = await getTourDetail({ data: deps.tour });
 		if (!detail || !deps.codigo) throw redirect({ to: "/mis-viajes" });
 		return detail;
 	},

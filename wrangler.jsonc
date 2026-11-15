@@ -3,5 +3,21 @@
   "name": "wayfare",
   "compatibility_date": "2025-09-02",
   "compatibility_flags": ["nodejs_compat"],
-  "main": "@tanstack/react-start/server-entry"
+  "main": "@tanstack/react-start/server-entry",
+  // Local dev works with this placeholder id. For production: `pnpm wrangler d1 create wayfare` and
+  // paste the id it prints here.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "wayfare",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Cloudflare Access in front of /admin: set both in production (see README). Unset, the admin only
+  // opens on the local dev server.
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": ""
+  }
 }

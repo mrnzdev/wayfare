@@ -17,7 +17,7 @@ import {
 	Split,
 	Stack,
 } from "#/components/page";
-import { Page, TourCardFor } from "#/components/site";
+import { Page, TourCardFor, useCatalog } from "#/components/site";
 import { Card } from "#/components/ui/card";
 import {
 	Empty,
@@ -30,7 +30,6 @@ import {
 import { ButtonLink, TripCard, WhatsAppButton } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
 import { PHOTOS } from "#/data/photos";
-import { TOURS } from "#/data/tours";
 
 // ponytail: sample bookings until the backend exists; the shape mirrors what the bookings API will return.
 const UPCOMING = [
@@ -80,7 +79,8 @@ const PAST = [
 type Booking = (typeof UPCOMING)[number] | (typeof PAST)[number];
 
 function Trip({ b, past }: { b: Booking; past?: boolean }) {
-	const t = TOURS.find((x) => x.id === b.tour) || TOURS[0];
+	const t = useCatalog().tours.find((x) => x.id === b.tour);
+	if (!t) return null;
 	const actions = past ? (
 		<>
 			{"review" in b ? (
@@ -141,6 +141,7 @@ function Trip({ b, past }: { b: Booking; past?: boolean }) {
 }
 
 export default function MyTripsPage({ empty }: { empty: boolean }) {
+	const { tours } = useCatalog();
 	return (
 		<Page current="viajes">
 			<div className="container-page">
@@ -227,11 +228,12 @@ export default function MyTripsPage({ empty }: { empty: boolean }) {
 					<Section aria-labelledby="pop-h">
 						<SectionHeader id="pop-h" title="Para tu primera salida" />
 						<Rail>
-							{TOURS.filter((t) =>
-								["colonia", "polonio", "tannat"].includes(t.id),
-							).map((t) => (
-								<TourCardFor key={t.id} tour={t} />
-							))}
+							{tours
+								.filter((t) => !t.soldOut)
+								.slice(0, 3)
+								.map((t) => (
+									<TourCardFor key={t.id} tour={t} />
+								))}
 						</Rail>
 					</Section>
 				) : null}
