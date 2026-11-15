@@ -2,6 +2,8 @@
 // changes from one agency to another lives here, so re-skinning the site means editing this file.
 // Later this comes from the database, looked up by domain (same shape).
 
+import type { BrandTheme } from "#/lib/brand";
+
 export type Agency = {
 	/** Name in page titles, emails, the footer and calendar files. */
 	name: string;
@@ -9,6 +11,8 @@ export type Agency = {
 	domain: string;
 	/** Logo image (and a light version for the dark footer); without `src`, `text` is drawn as a wordmark. */
 	logo: { src?: string; srcOnDark?: string; text?: string };
+	/** Colors and fonts (lib/brand.ts). Without it, the design system's palette and fonts. */
+	theme?: BrandTheme;
 	/** After the name in the home page title: "Wayfare · Tours en grupos chicos por Uruguay". */
 	tagline: string;
 	/** Footer blurb. */

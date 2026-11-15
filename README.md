@@ -7,7 +7,7 @@ TanStack Start (React 19, SSR) desplegado en Cloudflare Workers. Por ahora usa d
 
 ```bash
 pnpm dev        # http://localhost:3000 (genera tokens.css y arranca Vite)
-pnpm test       # tests de la lógica de búsqueda y formatos (node --test)
+pnpm test       # tests de búsqueda, formatos y contraste de colores de marca (node --test)
 pnpm typecheck  # TypeScript estricto
 pnpm check      # Biome: formato + lint
 pnpm build      # build de producción para Workers
@@ -60,7 +60,18 @@ scripts/tokens.mjs          tokens.json → src/styles/tokens.css
 - **El design system manda.** Los componentes replican el design system tal cual; los cambios de diseño se hacen ahí primero y se traen acá. Respetar las *Consistency rules* del design system (escala de espaciado, tipografía, alturas de controles, contenedor único).
 - **Links:** los componentes usan `WfLink`; el sitio inyecta `AppLink`, que navega con el router para rutas internas.
 - **Temas:** claro por defecto, oscuro según el sistema operativo (`prefers-color-scheme`), o forzado con `data-theme` en `<html>`.
-- **Agencia:** todo lo que cambia de una agencia a otra vive en `src/data/agency.ts` (nombre, dominio, logo, contacto, políticas, textos y destinos de la home, links del footer). Para adaptar el sitio a otra agencia se edita ese archivo, no las páginas. Las cifras de política (`confirmHours`, `holdMinutes`, `freeUntilDays`, `installments`) se escriben una sola vez en `policy` y los textos que las mencionan se arman a partir de ellas. Los títulos de página usan `pageTitle()`. Colores y tipografías siguen en `tokens.json` (por ahora uno solo para todo el sitio).
+- **Agencia:** todo lo que cambia de una agencia a otra vive en `src/data/agency.ts` (nombre, dominio, logo, contacto, políticas, textos y destinos de la home, links del footer). Para adaptar el sitio a otra agencia se edita ese archivo, no las páginas. Las cifras de política (`confirmHours`, `holdMinutes`, `freeUntilDays`, `installments`) se escriben una sola vez en `policy` y los textos que las mencionan se arman a partir de ellas. Los títulos de página usan `pageTitle()`.
+- **Colores y tipografías por agencia:** `theme` en `src/data/agency.ts` (opcional; sin él, la paleta y las fuentes del design system). La agencia da un color de marca, opcionalmente un color de resaltado y sus fuentes con la hoja que las carga:
+
+  ```ts
+  theme: {
+  	brand: "#1f4e9c",
+  	highlight: "#ffd166",
+  	fonts: { display: "Fraunces", body: "Inter", href: "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600..800&family=Inter:wght@400..700&display=swap" },
+  },
+  ```
+
+  `src/lib/brand.ts` deriva el resto en claro y oscuro (presionado, texto sobre la marca, texto de marca sobre el fondo) y garantiza el contraste: 4,5:1 para texto y 3:1 para la marca sobre el fondo oscuro. En claro se respeta el color exacto salvo que su texto no se lea. Llega como un `<style>` en el `<head>` (sin parpadeo). Colores que no sean `#rrggbb`, nombres de fuente con caracteres raros o una hoja que no sea `https` se ignoran. La fuente mono (etiquetas, códigos) es siempre la del design system.
 - **Fotos:** `public/photos/<tour>/<n>.jpg` (1600 px) y `<n>-sm.jpg` (800 px), de Wikimedia Commons con licencias CC. Autor, licencia y texto alternativo viven en `src/data/photos.ts`; las licencias BY/BY-SA exigen mantener `/creditos` y el crédito en la galería.
 - **Español rioplatense con voseo**, montos `U$S 1.450`, fechas `vie 15 ene` (ver `components/wayfare/lib.ts`).
 

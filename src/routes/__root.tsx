@@ -9,6 +9,7 @@ import { Toaster } from "#/components/ui/sonner";
 import { TooltipProvider } from "#/components/ui/tooltip";
 import { LinkProvider } from "#/components/wayfare";
 import { AGENCY, pageTitle } from "#/data/agency";
+import { brandCss, fontsHref } from "#/lib/brand";
 import { THEME_COLOR, THEME_SCRIPT } from "#/lib/theme";
 import NotFoundPage from "#/pages/NotFoundPage";
 import appCss from "../styles/app.css?url";
@@ -16,8 +17,14 @@ import appCss from "../styles/app.css?url";
 const isNotFound = (m?: { routeId: string; loaderData?: unknown }) =>
 	m?.routeId === "__root__" || (m?.routeId === "/tours/$slug" && !m.loaderData);
 
+const BRAND_CSS = brandCss(AGENCY.theme);
+
+// The design system's display and body fonts, used unless the agency brings its own. The mono font
+// (labels, codes) is always the design system's.
 const FONTS =
-	"https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400..700&display=swap";
+	"https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap";
+const FONT_MONO =
+	"https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap";
 
 export const Route = createRootRoute({
 	head: ({ matches }) => ({
@@ -46,7 +53,8 @@ export const Route = createRootRoute({
 				href: "https://fonts.gstatic.com",
 				crossOrigin: "anonymous",
 			},
-			{ rel: "stylesheet", href: FONTS },
+			{ rel: "stylesheet", href: fontsHref(AGENCY.theme, FONTS) },
+			{ rel: "stylesheet", href: FONT_MONO },
 			{ rel: "stylesheet", href: appCss },
 		],
 	}),
@@ -61,6 +69,11 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 		<html lang="es-UY" suppressHydrationWarning>
 			<head>
 				<HeadContent />
+				{/* The agency's colors and fonts over the design system's (empty without a theme). */}
+				{BRAND_CSS ? (
+					// biome-ignore lint/security/noDangerouslySetInnerHtml: built by brandCss from validated colors and font names
+					<style dangerouslySetInnerHTML={{ __html: BRAND_CSS }} />
+				) : null}
 				{/* Saved theme, applied while the head is parsed: before the first paint, so no flash. */}
 				{/* biome-ignore lint/security/noDangerouslySetInnerHtml: static, trusted inline script */}
 				<script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
