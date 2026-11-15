@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { SkeletonGroup, TourCardSkeleton } from "#/components/wayfare";
+import { pageTitle } from "#/data/agency";
 import { validateSalidasSearch } from "#/lib/search";
 import SearchPage from "#/pages/SearchPage";
 
@@ -7,7 +8,7 @@ export const Route = createFileRoute("/salidas")({
 	validateSearch: validateSalidasSearch,
 	head: () => ({
 		meta: [
-			{ title: "Salidas · Wayfare" },
+			{ title: pageTitle("Salidas") },
 			{
 				name: "description",
 				content:

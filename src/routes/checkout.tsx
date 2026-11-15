@@ -1,5 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { hasRoom } from "#/components/wayfare";
+import { pageTitle } from "#/data/agency";
 import { getTourDetail } from "#/data/tours";
 import CheckoutPage, { type CheckoutSearch } from "#/pages/CheckoutPage";
 
@@ -42,7 +43,7 @@ export const Route = createFileRoute("/checkout")({
 	},
 	head: () => ({
 		meta: [
-			{ title: "Completá tus datos · Wayfare" },
+			{ title: pageTitle("Completá tus datos") },
 			{ name: "robots", content: "noindex" },
 		],
 	}),

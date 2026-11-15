@@ -17,7 +17,9 @@ import { Card } from "#/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "#/components/ui/toggle-group";
 import {
 	ButtonLink,
+	decimal,
 	formatDate,
+	formatNumber,
 	Icon,
 	plural,
 	ReviewCard,
@@ -26,7 +28,7 @@ import {
 	WhatsAppButton,
 } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
-import { HERO, PHOTOS } from "#/data/photos";
+import { PHOTOS } from "#/data/photos";
 import { SUGGEST, TOURS, TYPES } from "#/data/tours";
 import {
 	facetCount,
@@ -37,82 +39,35 @@ import {
 	whenInfo,
 } from "#/lib/search";
 
+const HOME = AGENCY.home;
+const RATING = {
+	score: decimal(HOME.rating.score),
+	count: formatNumber(HOME.rating.count),
+};
+
 // Each tile links to a search and shows exactly how many results that search returns.
-const DESTINATIONS = (
-	[
-		{ name: "Colonia", photo: "colonia", search: { region: "Colonia" } },
-		{ name: "Punta del Este", photo: "punta", search: { q: "Punta del Este" } },
-		{ name: "Rocha", photo: "polonio", search: { region: "Rocha" } },
-		{ name: "Canelones", photo: "tannat", search: { region: "Canelones" } },
-		{ name: "El Norte", photo: "termas", search: { region: "Norte" } },
-	] as { name: string; photo: string; search: Record<string, string> }[]
-).map((d) => ({
+const DESTINATIONS = HOME.destinations.map((d) => ({
 	...d,
 	count: results(toFilters(d.search)).length,
 	href: `/salidas?${new URLSearchParams(d.search)}`,
 }));
 
+// The rating leads the trust row; the rest is the agency's own copy.
 const TRUST = [
-	{ icon: "star", title: "4,9 de 5", text: "1.248 opiniones verificadas" },
-	{ icon: "users", title: "Hasta 14 personas", text: "Grupos chicos, siempre" },
 	{
-		icon: "shield",
-		title: "Reservá sin pagar",
-		text: "Confirmamos en menos de 24 h",
+		icon: "star",
+		title: `${RATING.score} de 5`,
+		text: `${RATING.count} opiniones verificadas`,
 	},
-	{
-		icon: "globe",
-		title: "Guías locales",
-		text: "En español, inglés y portugués",
-	},
+	...HOME.trust,
 ] as const;
 
 // The featured departure comes from the same data as the cards and the booking panel.
-const HERO_TOUR = TOURS.find((t) => t.id === "colonia") || TOURS[0];
+const HERO = PHOTOS[HOME.heroPhoto][0];
+const HERO_TOUR = TOURS.find((t) => t.id === HOME.heroTour) || TOURS[0];
 const HERO_DEP = nextDeparture(HERO_TOUR, { who: 2 });
 // "Cuándo" counts on the home page: every tour, for the default group of 2.
 const WHEN = whenInfo(toFilters({}));
-
-const STEPS = [
-	{
-		title: "Elegí tu salida",
-		text: "Mirá fechas, lugares disponibles y el precio final por persona. Sin letra chica.",
-	},
-	{
-		title: "Reservá sin pagar",
-		text: "Te guardamos el lugar y confirmamos en menos de 24 h. Pagás en pesos, dólares o en cuotas.",
-	},
-	{
-		title: "Viajá tranquilo",
-		text: "48 h antes te escribimos por WhatsApp con el punto de encuentro y el nombre de tu guía.",
-	},
-];
-
-const REVIEWS = [
-	{
-		quote:
-			"Colonia en grupo chico fue otra cosa. Nadie corriendo y el guía conocía a todo el pueblo.",
-		name: "Lucía Fernández",
-		origin: "Buenos Aires",
-		date: "Enero 2027",
-		tour: "Colonia y Carmelo",
-	},
-	{
-		quote:
-			"Fuimos por el Carnaval y volvimos por el Cabo. La organización, impecable.",
-		name: "Rafael Souza",
-		origin: "Porto Alegre",
-		date: "Marzo 2027",
-		tour: "Cabo Polonio sin apuro",
-	},
-	{
-		quote: "Hice la Ruta del Tannat con mis padres. Nos trataron como en casa.",
-		name: "Martina Pereira",
-		origin: "Montevideo",
-		date: "Abril 2027",
-		tour: "Ruta del Tannat",
-	},
-];
 
 export default function HomePage() {
 	const navigate = useNavigate();
@@ -135,26 +90,22 @@ export default function HomePage() {
 				>
 					<div className="flex flex-col gap-6">
 						<div className="flex flex-col gap-4">
-							<Eyebrow>Tours en grupos chicos · Uruguay</Eyebrow>
+							<Eyebrow>{HOME.eyebrow}</Eyebrow>
 							{/* Line height 1.04 (not the display 0.92) leaves room between the lines for the highlight. */}
 							<h1
 								id="hero-h"
 								className="font-display text-display-xl leading-[1.04]"
 							>
-								Uruguay,{" "}
+								{HOME.title.text}{" "}
 								{/* The highlight hugs the letters (cap height to just below the baseline) instead of
 								    the font's taller glyph box, and "sin apuro" never splits across lines. */}
 								<mark className="inline-block rounded-[0.14em] pt-[0.02em] pb-[0.06em] leading-[0.78] whitespace-nowrap">
-									sin apuro
+									{HOME.title.highlight}
 								</mark>
-								.
+								{HOME.title.end}
 							</h1>
 						</div>
-						<Lead>
-							Escapadas de uno a cinco días por Colonia, la costa de Rocha, las
-							bodegas y el norte. Guías de acá, grupos de hasta 14 personas y
-							reserva sin pagar por adelantado.
-						</Lead>
+						<Lead>{HOME.lead}</Lead>
 					</div>
 					{/* Phones: the photo goes under the search, so "Buscar" makes the first screen. */}
 					<div className="relative max-lg:order-last">
@@ -167,7 +118,7 @@ export default function HomePage() {
 							className="block aspect-4/3 w-full rounded-lg object-cover object-[70%_center] lg:aspect-5/4"
 						/>
 						<WfLink
-							href="/tours/colonia"
+							href={`/tours/${HERO_TOUR.id}`}
 							className="absolute right-4 bottom-4 left-4 flex flex-col gap-1 rounded-md bg-card p-4 text-foreground no-underline shadow-lift focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:right-auto md:bottom-6 md:left-6 md:max-w-70"
 						>
 							<Eyebrow>
@@ -230,7 +181,7 @@ export default function HomePage() {
 				<Section aria-labelledby="next-h">
 					<div className="mb-6 flex flex-wrap items-end justify-between gap-4 md:mb-8">
 						<div className="flex flex-col gap-2">
-							<Eyebrow>Temporada de verano</Eyebrow>
+							<Eyebrow>{HOME.season}</Eyebrow>
 							<H2 id="next-h">Próximas salidas</H2>
 						</div>
 						<ButtonLink href="/salidas" variant="outline">
@@ -300,7 +251,7 @@ export default function HomePage() {
 				<Section aria-labelledby="how-h">
 					<SectionHeader id="how-h" title="Cómo funciona" />
 					<ol className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-						{STEPS.map((x, i) => (
+						{HOME.steps.map((x, i) => (
 							<li key={x.title}>
 								<Card className="h-full gap-3 px-6">
 									<span className="font-display text-h1" aria-hidden>
@@ -318,15 +269,15 @@ export default function HomePage() {
 					<div className="mb-6 flex flex-col gap-2 md:mb-8">
 						<H2 id="rev-h">Lo que cuentan</H2>
 						<p className="flex items-baseline gap-2">
-							<b className="font-display text-h1">4,9</b>
+							<b className="font-display text-h1">{RATING.score}</b>
 							<span className="text-muted-foreground">
-								de 5 · 1.248 opiniones verificadas
+								de 5 · {RATING.count} opiniones verificadas
 							</span>
 						</p>
 					</div>
 					{/* Holds no links, so the rail itself takes focus for keyboard scrolling on phones. */}
 					<Rail label="Opiniones" focusable>
-						{REVIEWS.map((r) => (
+						{HOME.reviews.map((r) => (
 							<ReviewCard key={r.name} rating={5} {...r} />
 						))}
 					</Rail>
@@ -335,16 +286,13 @@ export default function HomePage() {
 				<Section id="grupos" aria-labelledby="grp-h">
 					<div className="grid items-center gap-8 rounded-lg bg-muted p-6 md:p-12 lg:grid-cols-[1fr_auto]">
 						<div className="flex flex-col gap-2">
-							<H2 id="grp-h">¿Viajan en grupo o con tu empresa?</H2>
-							<Lead>
-								Armamos salidas a medida para colegios, equipos de trabajo y
-								familias grandes, con fecha y recorrido a su gusto.
-							</Lead>
+							<H2 id="grp-h">{HOME.groups.title}</H2>
+							<Lead>{HOME.groups.lead}</Lead>
 						</div>
 						<div className="flex flex-col gap-3">
 							<WhatsAppButton
 								phone={AGENCY.whatsapp}
-								message="Hola, quiero cotizar un viaje para un grupo."
+								message={HOME.groups.message}
 							/>
 							<Button
 								variant="outline"

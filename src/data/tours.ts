@@ -405,7 +405,8 @@ export type TourDetail = {
 	photos: StockPhoto[];
 	included: string[];
 	excluded: string[];
-	meeting: { title: string; text: string };
+	/** `map`: what to search on the map ("Abrir en el mapa"). */
+	meeting: { title: string; text: string; map: string };
 	faq: { title: string; content: string }[];
 	reviews: {
 		quote: string;
@@ -428,16 +429,15 @@ const MVD: RouteStop = {
 const FAQ = [
 	{
 		title: "¿Qué pasa si llueve?",
-		content: AGENCY.weather,
+		content: AGENCY.policy.weather,
 	},
 	{
 		title: "¿Puedo pagar en pesos o en cuotas?",
-		content:
-			"Sí: pesos o dólares, hasta 6 cuotas sin recargo con tarjeta, Mercado Pago, transferencia o efectivo en Abitab y Redpagos.",
+		content: `Sí: pesos o dólares, hasta ${AGENCY.policy.installments} cuotas sin recargo con tarjeta, Mercado Pago, transferencia o efectivo en Abitab y Redpagos.`,
 	},
 	{
 		title: "¿Cuál es la política de cancelación?",
-		content: AGENCY.cancellation,
+		content: AGENCY.policy.cancellation,
 	},
 	{
 		title: "¿Es accesible para personas con movilidad reducida?",
@@ -634,6 +634,7 @@ export function getTourDetail(id: string): TourDetail | undefined {
 		meeting: {
 			title: "Terminal Tres Cruces, puerta 2 · 7:30 h",
 			text: "Bv. Artigas 1825, Montevideo. Llegá 15 minutos antes.",
+			map: "Terminal Tres Cruces, Montevideo",
 		},
 		faq: FAQ,
 		reviews: [
@@ -646,7 +647,7 @@ export function getTourDetail(id: string): TourDetail | undefined {
 			},
 		],
 		childPrice: Math.round(t.price * 0.7),
-		installments: 6,
+		installments: AGENCY.policy.installments,
 		waitingCount: t.soldOut ? 12 : undefined,
 	};
 	if (id === "colonia")
@@ -656,6 +657,7 @@ export function getTourDetail(id: string): TourDetail | undefined {
 			meeting: {
 				title: "Terminal Tres Cruces, puerta 2 · 7:30 h",
 				text: "Bv. Artigas 1825, Montevideo. Si venís del interior, te esperamos en Colonia a las 10:00 h.",
+				map: "Terminal Tres Cruces, Montevideo",
 			},
 			childPrice: 350,
 		} as TourDetail;

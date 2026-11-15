@@ -8,6 +8,7 @@ import { AppLink } from "#/components/site";
 import { Toaster } from "#/components/ui/sonner";
 import { TooltipProvider } from "#/components/ui/tooltip";
 import { LinkProvider } from "#/components/wayfare";
+import { AGENCY, pageTitle } from "#/data/agency";
 import { THEME_COLOR, THEME_SCRIPT } from "#/lib/theme";
 import NotFoundPage from "#/pages/NotFoundPage";
 import appCss from "../styles/app.css?url";
@@ -27,13 +28,12 @@ export const Route = createRootRoute({
 			// that doesn't exist (its loader throws notFound, so it has no data and its head never runs).
 			{
 				title: isNotFound(matches.at(-1))
-					? "Página no encontrada · Wayfare"
-					: "Wayfare · Tours en grupos chicos por Uruguay",
+					? pageTitle("Página no encontrada")
+					: `${AGENCY.name} · ${AGENCY.tagline}`,
 			},
 			{
 				name: "description",
-				content:
-					"Escapadas de uno a cinco días por Colonia, Rocha, las bodegas y el norte. Grupos de hasta 14 personas y reserva sin pagar por adelantado.",
+				content: AGENCY.home.lead,
 			},
 			// Browser UI color (phones). One tag: the theme script sets it to the active theme.
 			{ name: "theme-color", content: THEME_COLOR.light },

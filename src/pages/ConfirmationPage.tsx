@@ -27,6 +27,7 @@ import {
 	formatDate,
 	formatMoney,
 	Includes,
+	mapsHref,
 	plural,
 	TicketStub,
 	WhatsAppButton,
@@ -74,9 +75,9 @@ function icsHref(p: {
 	const ics = [
 		"BEGIN:VCALENDAR",
 		"VERSION:2.0",
-		"PRODID:-//Wayfare//ES",
+		`PRODID:-//${AGENCY.name}//ES`,
 		"BEGIN:VEVENT",
-		`UID:${p.code}@wayfare`,
+		`UID:${p.code}@${AGENCY.domain}`,
 		`DTSTAMP:${day(p.start)}T000000Z`,
 		`DTSTART;VALUE=DATE:${day(p.start)}`,
 		`DTEND;VALUE=DATE:${day(p.end || p.start, 1)}`,
@@ -108,7 +109,9 @@ export default function ConfirmationPage({
 		.join(", ");
 	// Same format as everywhere else on the site ("jue 24 dic"), not 24/12/2026.
 	const [y, m, d] = dep.date.split("-").map(Number);
-	const deadline = formatDate(dateToIso(new Date(y, m - 1, d - 15)));
+	const deadline = formatDate(
+		dateToIso(new Date(y, m - 1, d - AGENCY.policy.freeUntilDays)),
+	);
 	const payStep =
 		search.pago === "card" && search.cuotas && search.cuotas > 1
 			? {
@@ -132,7 +135,7 @@ export default function ConfirmationPage({
 	const steps = [
 		{
 			icon: <Clock className="size-6" />,
-			title: "Te confirmamos en menos de 24 h",
+			title: `Te confirmamos en menos de ${AGENCY.policy.confirmHours} h`,
 			text: `Por email y WhatsApp. Si tenés dudas, mencioná tu código ${search.codigo}.`,
 		},
 		{
@@ -153,7 +156,7 @@ export default function ConfirmationPage({
 					Llegá 15 minutos antes.{" "}
 					<a
 						className="rounded-sm font-semibold text-foreground underline decoration-line-strong underline-offset-3"
-						href="https://maps.google.com/?q=Terminal+Tres+Cruces+Montevideo"
+						href={mapsHref(detail.meeting.map)}
 						target="_blank"
 						rel="noopener noreferrer"
 					>
@@ -176,10 +179,10 @@ export default function ConfirmationPage({
 								¡Listo{search.nombre ? `, ${search.nombre}` : ""}! Nos vemos en{" "}
 								{t.place}.
 							</H1>
-							{/* Received, not confirmed: the site promises a confirmation within 24 h. */}
+							{/* Received, not confirmed: the agency confirms within policy.confirmHours. */}
 							<Lead>
 								Recibimos tu reserva y te guardamos los lugares. Te la
-								confirmamos en menos de 24 h
+								confirmamos en menos de {AGENCY.policy.confirmHours} h
 								{search.email ? ` a ${search.email}` : " por email"} y por
 								WhatsApp.
 							</Lead>

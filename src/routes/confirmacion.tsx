@@ -1,4 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { pageTitle } from "#/data/agency";
 import { getTourDetail } from "#/data/tours";
 import ConfirmationPage, {
 	type ConfirmationSearch,
@@ -24,7 +25,7 @@ export const Route = createFileRoute("/confirmacion")({
 	},
 	head: () => ({
 		meta: [
-			{ title: "Reserva recibida · Wayfare" },
+			{ title: pageTitle("Reserva recibida") },
 			{ name: "robots", content: "noindex" },
 		],
 	}),

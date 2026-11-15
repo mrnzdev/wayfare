@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { pageTitle } from "#/data/agency";
 import MyTripsPage from "#/pages/MyTripsPage";
 
 export const Route = createFileRoute("/mis-viajes")({
@@ -7,7 +8,7 @@ export const Route = createFileRoute("/mis-viajes")({
 		s.vacio === 1 || s.vacio === "1" || s.vacio === true ? { vacio: true } : {},
 	head: () => ({
 		meta: [
-			{ title: "Mis viajes · Wayfare" },
+			{ title: pageTitle("Mis viajes") },
 			{ name: "robots", content: "noindex" },
 		],
 	}),

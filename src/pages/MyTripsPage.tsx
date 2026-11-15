@@ -241,7 +241,10 @@ export default function MyTripsPage({ empty }: { empty: boolean }) {
 }
 
 const HELP = [
-	[CalendarDays, "Cambiar de fecha sin costo hasta 15 días antes."],
+	[
+		CalendarDays,
+		`Cambiar de fecha sin costo hasta ${AGENCY.policy.freeUntilDays} días antes.`,
+	],
 	[Users, "Sumar o sacar viajeros mientras haya lugar."],
 	[ShieldCheck, "Cancelar con devolución según la política de cada salida."],
 ] as const;

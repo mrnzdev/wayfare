@@ -56,6 +56,7 @@ import {
 	Icon,
 	Includes,
 	Itinerary,
+	mapsHref,
 	ReviewCard,
 	RouteMap,
 	StickyBookingBar,
@@ -312,7 +313,7 @@ export default function TourPage({
 									</p>
 									<a
 										className={`${inlineLink} mt-3`}
-										href="https://maps.google.com/?q=Terminal+Tres+Cruces+Montevideo"
+										href={mapsHref(detail.meeting.map)}
 										target="_blank"
 										rel="noopener noreferrer"
 									>
@@ -386,6 +387,7 @@ export default function TourPage({
 							tourName={t.title}
 							priceFrom={t.price}
 							installments={detail.installments}
+							assurance={`Reservás sin pagar. Te confirmamos en menos de ${AGENCY.policy.confirmHours} h.`}
 							childPrice={detail.childPrice}
 							whatsapp={AGENCY.whatsapp}
 							departures={detail.departures}

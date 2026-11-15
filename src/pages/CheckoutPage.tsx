@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { Aside, H1, H3, Split } from "#/components/page";
+import { AgencyLogo } from "#/components/site";
 import { Alert, AlertDescription, AlertTitle } from "#/components/ui/alert";
 import { Button } from "#/components/ui/button";
 import { Checkbox } from "#/components/ui/checkbox";
@@ -40,7 +41,6 @@ import {
 	type Departure,
 	formatDate,
 	formatMoney,
-	Logo,
 	OrderSummary,
 	PaymentOptions,
 	plural,
@@ -57,7 +57,6 @@ export type CheckoutSearch = {
 	menores: number;
 };
 
-const INSTALLMENTS = [1, 3, 6];
 const DOCS = [
 	{ value: "ci", label: "Cédula uruguaya" },
 	{ value: "dni", label: "DNI argentino" },
@@ -190,7 +189,7 @@ export default function CheckoutPage({
 		.join(", ");
 	const companions = adults + children - 1;
 	const [pay, setPay] = useState("card");
-	const [installments, setInstallments] = useState("6");
+	const [installments, setInstallments] = useState(String(detail.installments));
 	const [terms, setTerms] = useState(false);
 	const [errors, setErrors] = useState<{
 		name?: string;
@@ -199,13 +198,16 @@ export default function CheckoutPage({
 	}>({});
 	const [busy, setBusy] = useState(false);
 	const dates = `${formatDate(dep.date)}${dep.endDate ? ` – ${formatDate(dep.endDate)}` : ""}`;
-	const installmentItems = INSTALLMENTS.map((n) => ({
-		value: String(n),
-		label:
-			n === 1
-				? `1 pago de ${formatMoney(total)}`
-				: `${n} cuotas${n === 6 ? " sin recargo" : ""} de ${formatMoney(total / n)}`,
-	}));
+	// One payment, 3, and the agency's interest-free maximum (all interest-free by policy).
+	const installmentItems = [...new Set([1, 3, detail.installments])]
+		.filter((n) => n <= detail.installments)
+		.map((n) => ({
+			value: String(n),
+			label:
+				n === 1
+					? `1 pago de ${formatMoney(total)}`
+					: `${n} cuotas sin recargo de ${formatMoney(total / n)}`,
+		}));
 
 	function submit(e: React.FormEvent<HTMLFormElement>) {
 		e.preventDefault();
@@ -266,7 +268,7 @@ export default function CheckoutPage({
 					: []),
 			]}
 			total={total}
-			note="Cancelás sin costo hasta 15 días antes."
+			note={`Cancelás sin costo hasta ${AGENCY.policy.freeUntilDays} días antes.`}
 		/>
 	);
 
@@ -274,7 +276,7 @@ export default function CheckoutPage({
 		<>
 			<header className="border-b bg-background">
 				<div className="container-page flex h-header items-center gap-6">
-					<Logo size={24} name={AGENCY.name} />
+					<AgencyLogo size={24} />
 					<span className="type-label ml-auto inline-flex items-center gap-2 text-muted-foreground">
 						<Lock className="size-4" aria-hidden />
 						Pago seguro
@@ -323,7 +325,10 @@ export default function CheckoutPage({
 						>
 							<Alert>
 								<Clock />
-								<AlertTitle>Te guardamos los lugares por 30 minutos</AlertTitle>
+								<AlertTitle>
+									Te guardamos los lugares por {AGENCY.policy.holdMinutes}{" "}
+									minutos
+								</AlertTitle>
 								<AlertDescription>
 									Si no terminás antes, se liberan para otras personas.
 								</AlertDescription>

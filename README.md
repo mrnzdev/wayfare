@@ -30,6 +30,7 @@ src/
   lib/utils.ts              cn() configurado con la escala tipográfica y tamaños de Wayfare
   lib/search.ts             Filtros, URL ↔ filtros y reglas de búsqueda (puro, con tests)
   data/                     Datos de ejemplo con la forma que devolverá el backend
+  data/agency.ts            La agencia: nombre, logo, contacto, políticas y contenido de la home
 scripts/tokens.mjs          tokens.json → src/styles/tokens.css
 ```
 
@@ -59,6 +60,7 @@ scripts/tokens.mjs          tokens.json → src/styles/tokens.css
 - **El design system manda.** Los componentes replican el design system tal cual; los cambios de diseño se hacen ahí primero y se traen acá. Respetar las *Consistency rules* del design system (escala de espaciado, tipografía, alturas de controles, contenedor único).
 - **Links:** los componentes usan `WfLink`; el sitio inyecta `AppLink`, que navega con el router para rutas internas.
 - **Temas:** claro por defecto, oscuro según el sistema operativo (`prefers-color-scheme`), o forzado con `data-theme` en `<html>`.
+- **Agencia:** todo lo que cambia de una agencia a otra vive en `src/data/agency.ts` (nombre, dominio, logo, contacto, políticas, textos y destinos de la home, links del footer). Para adaptar el sitio a otra agencia se edita ese archivo, no las páginas. Las cifras de política (`confirmHours`, `holdMinutes`, `freeUntilDays`, `installments`) se escriben una sola vez en `policy` y los textos que las mencionan se arman a partir de ellas. Los títulos de página usan `pageTitle()`. Colores y tipografías siguen en `tokens.json` (por ahora uno solo para todo el sitio).
 - **Fotos:** `public/photos/<tour>/<n>.jpg` (1600 px) y `<n>-sm.jpg` (800 px), de Wikimedia Commons con licencias CC. Autor, licencia y texto alternativo viven en `src/data/photos.ts`; las licencias BY/BY-SA exigen mantener `/creditos` y el crédito en la galería.
 - **Español rioplatense con voseo**, montos `U$S 1.450`, fechas `vie 15 ene` (ver `components/wayfare/lib.ts`).
 

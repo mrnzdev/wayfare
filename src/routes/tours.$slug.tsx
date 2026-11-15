@@ -1,4 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
+import { pageTitle } from "#/data/agency";
 import { getTourDetail } from "#/data/tours";
 import TourPage, { AVISOS, type TourSearch } from "#/pages/TourPage";
 
@@ -20,7 +21,7 @@ export const Route = createFileRoute("/tours/$slug")({
 	head: ({ loaderData }) => ({
 		meta: loaderData
 			? [
-					{ title: `${loaderData.tour.title} · Wayfare` },
+					{ title: pageTitle(loaderData.tour.title) },
 					{ name: "description", content: loaderData.intro },
 				]
 			: [],

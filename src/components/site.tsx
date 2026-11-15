@@ -11,6 +11,7 @@ import {
 	Header,
 	hasRoom,
 	type LinkProps,
+	Logo,
 	TourCard,
 	type TourCardProps,
 } from "./wayfare";
@@ -105,10 +106,24 @@ export function TourCardFor({
 
 export type Section = "salidas" | "viajes" | "";
 
+/** The agency's logo: its image (a light one on the dark footer) or its name as a wordmark. */
+export function AgencyLogo(p: { size: number; inverse?: boolean }) {
+	const { logo, name } = AGENCY;
+	return (
+		<Logo
+			size={p.size}
+			inverse={p.inverse}
+			src={(p.inverse && logo.srcOnDark) || logo.src}
+			name={logo.src ? name : logo.text || name}
+		/>
+	);
+}
+
 export function SiteHeader({ current }: { current: Section }) {
 	return (
 		<Header
 			agencyName={AGENCY.name}
+			logo={<AgencyLogo size={24} />}
 			account={{
 				label: "Mis viajes",
 				href: "/mis-viajes",
@@ -128,16 +143,12 @@ export function SiteFooter() {
 	return (
 		<Footer
 			agencyName={AGENCY.name}
+			logo={<AgencyLogo size={26} inverse />}
 			description={AGENCY.description}
 			columns={[
 				{
 					title: "Destinos",
-					links: [
-						{ label: "Colonia", href: "/salidas?region=Colonia" },
-						{ label: "Punta del Este", href: "/salidas?q=Punta%20del%20Este" },
-						{ label: "Rocha", href: "/salidas?region=Rocha" },
-						{ label: "Bodegas", href: "/salidas?tipo=vino" },
-					],
+					links: AGENCY.footerDestinations,
 				},
 				{
 					title: "Agencia",

@@ -827,5 +827,3 @@ export const PHOTOS: Record<string, StockPhoto[]> = Object.fromEntries(
 		})),
 	]),
 );
-
-export const HERO = PHOTOS.hero[0];
