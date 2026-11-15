@@ -9,13 +9,15 @@ const q = (v: unknown) =>
 	v === undefined || v === null ? "NULL" : `'${String(v).replaceAll("'", "''")}'`;
 
 const sql = [
+	`DELETE FROM bookings WHERE agency_id = ${q(AGENCY.id)};`,
 	`DELETE FROM departures WHERE agency_id = ${q(AGENCY.id)};`,
 	`DELETE FROM tours WHERE agency_id = ${q(AGENCY.id)};`,
 	...SAMPLE.flatMap((t, position) => [
 		`INSERT INTO tours (agency_id, id, data, content, position) VALUES (${[AGENCY.id, t.id, JSON.stringify(t.data), JSON.stringify(t.content), position].map(q).join(", ")});`,
 		...t.departures.map(
 			(d) =>
-				`INSERT INTO departures (agency_id, id, tour_id, date, end_date, price, status, spots_left) VALUES (${[AGENCY.id, d.id, t.id, d.date, d.endDate, d.price, d.status, d.spotsLeft].map(q).join(", ")});`,
+				// The sample's "few" dates sell exactly their spots left; the rest, the tour's group size.
+				`INSERT INTO departures (agency_id, id, tour_id, date, end_date, price, status, capacity) VALUES (${[AGENCY.id, d.id, t.id, d.date, d.endDate, d.price, d.status === "few" ? "available" : d.status, d.spotsLeft ?? t.data.groupSize].map(q).join(", ")});`,
 		),
 	]),
 ].join("\n");

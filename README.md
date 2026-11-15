@@ -58,13 +58,14 @@ scripts/seed.ts             Catálogo de ejemplo → base D1 local
 | `/` | Home |
 | `/salidas` | Búsqueda con filtros y mapa. El estado vive en la URL (`?tipo=playa&vista=mapa`). Fechas: `?mes=2027-01` o `?desde=2027-01-02&hasta=2027-01-06` (el viaje entero tiene que entrar) |
 | `/tours/$slug` | Detalle del tour; si todas las fechas están agotadas muestra la lista de espera |
-| `/checkout?tour=…&salida=…&adultos=…&menores=…` | Datos y pago; sin tour redirige a `/salidas` |
-| `/confirmacion?…&codigo=…` | Reserva confirmada, con archivo .ics para el calendario |
+| `/checkout?reserva=…` | Datos y pago de una reserva con lugares guardados; sin reserva redirige a `/salidas` |
+| `/confirmacion?reserva=…` | La reserva enviada (recibida, confirmada o cancelada), con archivo .ics para el calendario |
 | `/mis-viajes` (`?vacio=1` para el estado vacío) | Reservas del viajero |
 | `/creditos` | Autoría y licencia de cada foto |
 | `/sistema` | Sistema de diseño (componentes, colores, tipografía), sin indexar |
 | `/admin` | Panel de la agencia: tours (publicar, ocultar, editar) y sus salidas, detrás de Cloudflare Access |
 | `/admin/tours/$id` | Editar un tour y sus salidas (`nuevo` crea uno) |
+| `/admin/reservas` | Reservas: confirmar o cancelar, y escribirle al viajero por WhatsApp o email |
 | cualquier otra | 404 con búsqueda y tours sugeridos (responde HTTP 404) |
 
 ## Convenciones
@@ -99,13 +100,17 @@ scripts/seed.ts             Catálogo de ejemplo → base D1 local
 ## Datos y panel
 
 - **Base de datos:** Cloudflare D1, binding `DB` en `wrangler.jsonc`. Un tour guarda sus datos y el contenido de su página como JSON (siempre se leen y escriben enteros); las salidas son filas propias, porque se editan de a una y las reservas las van a referenciar. Toda fila tiene `agency_id` y toda consulta filtra por él.
+- **Lugares y reservas** (`lib/bookings.ts`): cada salida tiene una capacidad; los lugares que quedan son la capacidad menos las reservas activas, y de ahí salen «Últimos lugares» (4 o menos) y «Agotada». El personal solo marca «garantizada» o cierra una fecha. «Reservar» guarda los lugares (`holdSeats`) con un único `INSERT … SELECT` que solo inserta si siguen libres: D1 escribe de a una, así que dos personas no pueden quedarse con el último lugar. La reserva guardada vence sola a los `policy.holdMinutes` (no hay tarea de limpieza: una reserva vencida simplemente deja de contar). El total lo calcula la base. Las páginas de la reserva usan su id aleatorio (`?reserva=…`); el código corto (`WF-7Q2K`) es solo para decirlo. Una salida con reservas no se puede borrar (clave foránea sin cascada). `bookings.test.ts` corre estas mismas consultas sobre SQLite con las migraciones reales.
 - **El sitio** carga el catálogo publicado en cada pedido (loader de `__root`, 1 minuto en caché en el navegador) y muestra solo las salidas desde hoy. Las páginas lo leen con `useCatalog()`; las funciones de búsqueda reciben los tours como parámetro.
 - **Producción, la primera vez:** `pnpm wrangler d1 create wayfare`, pegar el id que devuelve en `wrangler.jsonc` y `pnpm wrangler d1 migrations apply DB --remote`. Nunca correr `db:seed` contra producción.
 - **Acceso al panel (Cloudflare Access):** en Zero Trust → Access → Applications, crear una aplicación *Self-hosted* para `<dominio>/admin` con una política que permita los emails del personal de la agencia. Copiar el *Application Audience (AUD) tag* y el dominio del equipo (`<equipo>.cloudflareaccess.com`) a `ACCESS_AUD` y `ACCESS_TEAM_DOMAIN` en `wrangler.jsonc`. El servidor verifica el token de Access en cada pedido del panel (cabecera, o la cookie `CF_Authorization` en las llamadas a server functions) y exige que las escrituras salgan del propio sitio. Sin esas variables, el panel solo abre con `pnpm dev`; un build de producción lo rechaza.
 
 ## Pendiente
 
-- Reservas reales (hoy el código `WF-XXXX` se genera en el navegador) con lugares que se descuentan de cada salida, pagos con Mercado Pago, emails. Cuando existan, borrar una salida con reservas tiene que estar bloqueado.
+- Emails de reserva (recibida, confirmada, cancelada): falta elegir proveedor; hoy el personal avisa desde `/admin/reservas` por WhatsApp o email.
+- Pagos con Mercado Pago (hoy se guarda cómo quiere pagar, sin cobrar).
+- «Mis viajes» todavía muestra reservas de ejemplo: falta que el viajero entre (enlace por email) para ver las suyas.
+- Si aparecen bots guardando lugares, Turnstile en `holdSeats`.
 - En el panel: recorrido (paradas del mapa), itinerario y opiniones; borrar tours; varias agencias (hoy `AGENCY` está en código y la base ya separa por `agency_id`).
 - Reserva real en checkout (hoy el código `WF-XXXX` se genera en el navegador), pagos con Mercado Pago, emails.
 - Idiomas EN/PT: no hay selector hasta que existan las traducciones (un control que no hace nada confunde).

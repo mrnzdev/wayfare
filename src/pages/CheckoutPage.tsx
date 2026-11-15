@@ -6,7 +6,8 @@ import {
 	Lock,
 	TriangleAlert,
 } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
+import { toast } from "sonner";
 import { Aside, H1, H3, Split } from "#/components/page";
 import { AgencyLogo } from "#/components/site";
 import { Alert, AlertDescription, AlertTitle } from "#/components/ui/alert";
@@ -38,7 +39,6 @@ import {
 import { Spinner } from "#/components/ui/spinner";
 import {
 	CheckoutSteps,
-	type Departure,
 	formatDate,
 	formatMoney,
 	OrderSummary,
@@ -48,14 +48,11 @@ import {
 } from "#/components/wayfare";
 import { AGENCY, TERMS } from "#/data/agency";
 import { PHOTOS } from "#/data/photos";
-import type { TourDetail } from "#/lib/catalog";
+import type { BookingView } from "#/server/bookings";
+import { submitBooking } from "#/server/bookings";
 
-export type CheckoutSearch = {
-	tour: string;
-	salida: string;
-	adultos: number;
-	menores: number;
-};
+/** /checkout?reserva=<id>: the held booking being filled in. */
+export type CheckoutSearch = { reserva: string };
 
 const DOCS = [
 	{ value: "ci", label: "Cédula uruguaya" },
@@ -166,21 +163,56 @@ function TermsDialog() {
 	);
 }
 
-export default function CheckoutPage({
-	detail,
-	departure: dep,
-	search,
-}: {
-	detail: TourDetail;
-	/** Checked by the route: it exists and has room for the group. */
-	departure: Departure;
-	search: CheckoutSearch;
-}) {
+/**
+ * How long the seats stay held, counted in the browser (the server's clock and time zone would make
+ * the first render disagree). Before it mounts, the agency's policy says it in general terms.
+ */
+function HoldNotice({ until }: { until: string | null }) {
+	const [now, setNow] = useState<number | null>(null);
+	useEffect(() => {
+		setNow(Date.now());
+		const t = setInterval(() => setNow(Date.now()), 15_000);
+		return () => clearInterval(t);
+	}, []);
+	const left =
+		now === null || !until
+			? null
+			: Math.ceil((new Date(until).getTime() - now) / 60_000);
+	if (left !== null && left <= 0)
+		return (
+			<Alert>
+				<Clock />
+				<AlertTitle>Se terminó el tiempo para guardar tus lugares</AlertTitle>
+				<AlertDescription>
+					Si siguen libres, igual podés enviar la reserva. Si no, te avisamos y
+					elegís otra fecha.
+				</AlertDescription>
+			</Alert>
+		);
+	return (
+		<Alert>
+			<Clock />
+			<AlertTitle aria-live="polite">
+				{left === null
+					? `Te guardamos los lugares por ${AGENCY.policy.holdMinutes} minutos`
+					: left === 1
+						? "Te guardamos los lugares 1 minuto más"
+						: `Te guardamos los lugares ${left} minutos más`}
+			</AlertTitle>
+			<AlertDescription>
+				Si no terminás antes, se liberan para otras personas.
+			</AlertDescription>
+		</Alert>
+	);
+}
+
+export default function CheckoutPage({ view }: { view: BookingView }) {
+	const { detail, departure: dep, booking } = view;
 	const navigate = useNavigate();
 	const id = useId();
 	const t = detail.tour;
-	const { adultos: adults, menores: children } = search;
-	const total = dep.price * adults + detail.childPrice * children;
+	const { adults, children, total } = booking;
+	const [gone, setGone] = useState(false);
 	const travellers = [
 		plural(adults, "adulto", "adultos"),
 		children ? plural(children, "menor", "menores") : "",
@@ -209,38 +241,64 @@ export default function CheckoutPage({
 					: `${n} cuotas sin recargo de ${formatMoney(total / n)}`,
 		}));
 
-	function submit(e: React.FormEvent<HTMLFormElement>) {
+	async function submit(e: React.FormEvent<HTMLFormElement>) {
 		e.preventDefault();
 		if (busy) return;
-		const form = e.currentTarget;
-		const el = (n: string) => form.elements.namedItem(n) as HTMLInputElement;
+		const fd = new FormData(e.currentTarget);
+		const g = (k: string) => String(fd.get(k) ?? "").trim();
+		// The common slips are caught here first (same messages as the server, which checks again).
 		const next: typeof errors = {};
-		if (!el("name").value.trim()) next.name = "Escribí tu nombre y apellido.";
-		if (!/^\S+@\S+\.\S+$/.test(el("email").value))
+		if (!g("name")) next.name = "Escribí tu nombre y apellido.";
+		if (!/^\S+@\S+\.\S+$/.test(g("email")))
 			next.email = "Revisá el email: debe tener el formato nombre@dominio.com.";
 		if (!terms)
 			next.terms = "Necesitamos que aceptes las condiciones para reservar.";
-		setErrors(next);
-		const first = Object.keys(next)[0];
-		if (first) {
-			if (first === "terms") document.getElementById(`${id}-terms`)?.focus();
-			else el(first).focus();
+		if (showErrors(next)) return;
+		setBusy(true);
+		const form = {
+			name: g("name"),
+			email: g("email"),
+			phone: g("tel"),
+			docType: g("doctype"),
+			doc: g("doc"),
+			companions: Array.from({ length: companions }, (_, i) => ({
+				name: g(`name${i + 2}`),
+				docType: g(`doctype${i + 2}`),
+				doc: g(`doc${i + 2}`),
+			})),
+			method: pay,
+			installments: Number(installments),
+			terms,
+		};
+		const r = await submitBooking({ data: { id: booking.id, form } }).catch(
+			(err: Error) => {
+				toast.error(
+					err.message || "No pudimos enviar la reserva. Probá de nuevo.",
+				);
+				return null;
+			},
+		);
+		setBusy(false);
+		if (!r) return;
+		if (r.ok) {
+			navigate({ to: "/confirmacion", search: { reserva: booking.id } });
 			return;
 		}
-		setBusy(true);
-		// ponytail: no backend yet — the booking code is generated here; the API will return the real one.
-		const code = `WF-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-		navigate({
-			to: "/confirmacion",
-			search: {
-				...search,
-				codigo: code,
-				nombre: el("name").value.trim().split(/\s+/)[0],
-				email: el("email").value.trim(),
-				pago: pay,
-				cuotas: pay === "card" ? Number(installments) : undefined,
-			},
-		});
+		if ("errors" in r) showErrors(r.errors);
+		else setGone(true);
+	}
+
+	// Shows field errors and moves focus to the first one; true when there were any.
+	function showErrors(next: typeof errors) {
+		setErrors(next);
+		const first = Object.keys(next)[0];
+		if (!first) return false;
+		const el =
+			first === "terms"
+				? document.getElementById(`${id}-terms`)
+				: document.querySelector<HTMLElement>(`[name="${first}"]`);
+		el?.focus();
+		return true;
 	}
 
 	const summary = (
@@ -293,6 +351,7 @@ export default function CheckoutPage({
 							navigate({
 								to: "/tours/$slug",
 								params: { slug: t.id },
+								search: { personas: adults + children, salida: dep.id },
 								hash: "reservar",
 							})
 						}
@@ -323,16 +382,25 @@ export default function CheckoutPage({
 							noValidate
 							onSubmit={submit}
 						>
-							<Alert>
-								<Clock />
-								<AlertTitle>
-									Te guardamos los lugares por {AGENCY.policy.holdMinutes}{" "}
-									minutos
-								</AlertTitle>
-								<AlertDescription>
-									Si no terminás antes, se liberan para otras personas.
-								</AlertDescription>
-							</Alert>
+							{gone ? (
+								<Alert variant="destructive" role="alert">
+									<TriangleAlert />
+									<AlertTitle>Esos lugares ya no están libres</AlertTitle>
+									<AlertDescription>
+										Se terminó el tiempo para guardarlos y alguien más los
+										reservó.{" "}
+										<a
+											className="font-semibold underline underline-offset-3"
+											href={`/tours/${t.id}?personas=${adults + children}#reservar`}
+										>
+											Elegí otra fecha
+										</a>
+										.
+									</AlertDescription>
+								</Alert>
+							) : (
+								<HoldNotice until={booking.holdUntil} />
+							)}
 							<section aria-labelledby="v1-h" className="flex flex-col gap-6">
 								<H3 id="v1-h">Viajero principal</H3>
 								<FieldGroup className="grid grid-cols-1 gap-6 md:grid-cols-2">

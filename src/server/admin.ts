@@ -1,9 +1,9 @@
 // The admin's server functions: listing and editing tours and departures. Every one starts with
 // requireAdmin, every query is scoped to the agency, and every write is checked (lib/tour-input).
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
-import type { Departure } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
 import { accessToken, isSameOrigin, verifyAccessJwt } from "#/lib/access";
+import type { BookingStatus, Contact, Payment } from "#/lib/bookings";
 import { parseCoords, type Tour, type TourContent } from "#/lib/catalog";
 import {
 	checkDeparture,
@@ -12,13 +12,7 @@ import {
 	returnDate,
 	weeklyDates,
 } from "#/lib/tour-input";
-import {
-	type DepartureRow,
-	db,
-	loadTours,
-	type TourRow,
-	toDeparture,
-} from "./catalog";
+import { type DepartureRow, db, loadTours, type TourRow } from "./catalog";
 
 /**
  * The signed-in staff member, or an error. With Cloudflare Access configured, its token must verify;
@@ -64,7 +58,11 @@ export const adminTours = createServerFn().handler(
 	},
 );
 
-export type AdminTourDetail = AdminTour & { content: TourContent };
+/** The tour, its page content, and its departures as stored (capacity, what staff set, seats booked). */
+export type AdminTourDetail = AdminTour & {
+	content: TourContent;
+	departures: DepartureRow[];
+};
 
 export const adminTour = createServerFn()
 	.validator((id: unknown) => String(id).slice(0, 80))
@@ -76,6 +74,7 @@ export const adminTour = createServerFn()
 					tour: r.tour,
 					published: r.row.published === 1,
 					content: JSON.parse(r.row.content) as TourContent,
+					departures: r.departures,
 				}
 			: null;
 	});
@@ -161,7 +160,7 @@ async function tourDays(tourId: string) {
 /** Add (no `id`) or change one departure. Without a return date, it's worked out from the tour's days. */
 export const saveDeparture = createServerFn({ method: "POST" })
 	.validator((raw: unknown) => raw)
-	.handler(async ({ data }): Promise<Saved & { departure?: Departure }> => {
+	.handler(async ({ data }): Promise<Saved> => {
 		await requireAdmin(true);
 		const checked = checkDeparture(data);
 		if (!checked.ok) return checked;
@@ -171,29 +170,24 @@ export const saveDeparture = createServerFn({ method: "POST" })
 			return { ok: false, errors: { tourId: "Ese tour ya no existe." } };
 		const end = d.endDate ?? (days > 1 ? returnDate(d.date, days) : null);
 		const id = d.id ?? `${d.tourId}-${crypto.randomUUID().slice(0, 8)}`;
-		const values = [d.date, end, d.price, d.status, d.spotsLeft ?? null];
+		const values = [d.date, end, d.price, d.status, d.capacity];
 		const DB = await db();
 		const r = d.id
 			? await DB.prepare(
-					`UPDATE departures SET date = ?4, end_date = ?5, price = ?6, status = ?7, spots_left = ?8
+					`UPDATE departures SET date = ?4, end_date = ?5, price = ?6, status = ?7, capacity = ?8
 					 WHERE agency_id = ?1 AND id = ?2 AND tour_id = ?3`,
 				)
 					.bind(AGENCY.id, id, d.tourId, ...values)
 					.run()
 			: await DB.prepare(
-					`INSERT INTO departures (agency_id, id, tour_id, date, end_date, price, status, spots_left)
+					`INSERT INTO departures (agency_id, id, tour_id, date, end_date, price, status, capacity)
 					 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
 				)
 					.bind(AGENCY.id, id, d.tourId, ...values)
 					.run();
 		if (r.meta.changes !== 1)
 			return { ok: false, errors: { id: "Esa salida ya no existe." } };
-		const row = await DB.prepare(
-			"SELECT * FROM departures WHERE agency_id = ? AND id = ?",
-		)
-			.bind(AGENCY.id, id)
-			.first<DepartureRow>();
-		return { ok: true, id, ...(row ? { departure: toDeparture(row) } : {}) };
+		return { ok: true, id };
 	});
 
 export const deleteDeparture = createServerFn({ method: "POST" })
@@ -206,14 +200,25 @@ export const deleteDeparture = createServerFn({ method: "POST" })
 	})
 	.handler(async ({ data }) => {
 		await requireAdmin(true);
-		// ponytail: deletes outright; once bookings exist (step 4), refuse when a departure has any.
 		const DB = await db();
-		const r = await DB.prepare(
-			"DELETE FROM departures WHERE agency_id = ? AND tour_id = ? AND id = ?",
-		)
-			.bind(AGENCY.id, data.tourId, data.id)
-			.run();
-		return { ok: r.meta.changes === 1 };
+		// Holds that never became a booking (expired, or still open: whoever held them is told when
+		// they send) don't keep a departure alive. Real bookings do: the database refuses (no cascade).
+		try {
+			const [, r] = await DB.batch([
+				DB.prepare(
+					"DELETE FROM bookings WHERE agency_id = ? AND departure_id = ? AND status = 'held'",
+				).bind(AGENCY.id, data.id),
+				DB.prepare(
+					"DELETE FROM departures WHERE agency_id = ? AND tour_id = ? AND id = ?",
+				).bind(AGENCY.id, data.tourId, data.id),
+			]);
+			return { ok: r.meta.changes === 1, error: "" };
+		} catch {
+			return {
+				ok: false,
+				error: "Tiene reservas: cerrala («Cerrada») en lugar de borrarla.",
+			};
+		}
 	});
 
 /** The same departure every week from `date` until `until` (at most 60). */
@@ -242,7 +247,7 @@ export const addWeekly = createServerFn({ method: "POST" })
 		await DB.batch(
 			dates.map((date) =>
 				DB.prepare(
-					`INSERT INTO departures (agency_id, id, tour_id, date, end_date, price, status, spots_left)
+					`INSERT INTO departures (agency_id, id, tour_id, date, end_date, price, status, capacity)
 					 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 				).bind(
 					AGENCY.id,
@@ -252,9 +257,88 @@ export const addWeekly = createServerFn({ method: "POST" })
 					days > 1 ? returnDate(date, days) : null,
 					d.price,
 					d.status,
-					d.spotsLeft ?? null,
+					d.capacity,
 				),
 			),
 		);
 		return { ok: true, id: d.tourId, count: dates.length };
+	});
+
+export type AdminBooking = {
+	id: string;
+	code: string;
+	status: BookingStatus;
+	tourId: string;
+	tourTitle: string;
+	date: string;
+	adults: number;
+	children: number;
+	total: number;
+	contact: Contact | null;
+	payment: Payment | null;
+	createdAt: string;
+};
+
+/** Sent bookings (not open holds), the ones waiting for an answer first, then by trip date. */
+export const adminBookings = createServerFn().handler(
+	async (): Promise<AdminBooking[]> => {
+		await requireAdmin(false);
+		const DB = await db();
+		const { results } = await DB.prepare(
+			`SELECT b.*, d.date, json_extract(t.data, '$.title') AS tour_title
+			 FROM bookings b
+			 JOIN departures d ON d.agency_id = b.agency_id AND d.id = b.departure_id
+			 JOIN tours t ON t.agency_id = b.agency_id AND t.id = b.tour_id
+			 WHERE b.agency_id = ? AND b.status != 'held'
+			 ORDER BY b.status = 'received' DESC, d.date, b.created_at
+			 LIMIT 500`,
+		)
+			.bind(AGENCY.id)
+			.all<Record<string, unknown>>();
+		// ponytail: the latest 500; page or filter by date once an agency has more.
+		return results.map((r) => ({
+			id: String(r.id),
+			code: String(r.code),
+			status: r.status as BookingStatus,
+			tourId: String(r.tour_id),
+			tourTitle: String(r.tour_title),
+			date: String(r.date),
+			adults: Number(r.adults),
+			children: Number(r.children),
+			total: Number(r.total),
+			contact: r.contact ? (JSON.parse(String(r.contact)) as Contact) : null,
+			payment: r.payment ? (JSON.parse(String(r.payment)) as Payment) : null,
+			createdAt: String(r.created_at),
+		}));
+	},
+);
+
+// Which answer each status can take: confirm what's waiting; cancel anything still on.
+const FROM: Record<"confirmed" | "cancelled", BookingStatus[]> = {
+	confirmed: ["received"],
+	cancelled: ["received", "confirmed"],
+};
+
+/** Confirm or cancel a booking. Cancelling gives its seats back (they're counted from bookings). */
+export const setBookingStatus = createServerFn({ method: "POST" })
+	.validator((raw: unknown) => {
+		const o = (raw ?? {}) as { id?: unknown; status?: unknown };
+		if (o.status !== "confirmed" && o.status !== "cancelled")
+			throw new Error("Estado desconocido.");
+		return {
+			id: String(o.id).slice(0, 80),
+			status: o.status as "confirmed" | "cancelled",
+		};
+	})
+	.handler(async ({ data }) => {
+		await requireAdmin(true);
+		const from = FROM[data.status];
+		const DB = await db();
+		const r = await DB.prepare(
+			`UPDATE bookings SET status = ?1, updated_at = ?2
+			 WHERE agency_id = ?3 AND id = ?4 AND status IN (${from.map((_, i) => `?${i + 5}`).join(", ")})`,
+		)
+			.bind(data.status, new Date().toISOString(), AGENCY.id, data.id, ...from)
+			.run();
+		return { ok: r.meta.changes === 1 };
 	});

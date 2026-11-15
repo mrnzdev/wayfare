@@ -22,7 +22,7 @@ import {
 import { Switch } from "#/components/ui/switch";
 import { Textarea } from "#/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "#/components/ui/toggle-group";
-import { type Departure, normalize } from "#/components/wayfare";
+import { normalize } from "#/components/wayfare";
 import { TONES, TYPES } from "#/lib/catalog";
 import type { Errors } from "#/lib/tour-input";
 import {
@@ -32,6 +32,7 @@ import {
 	saveDeparture,
 	saveTour,
 } from "#/server/admin";
+import type { DepartureRow as StoredDeparture } from "#/server/catalog";
 
 const TONE_LABELS = {
 	brand: "Marca",
@@ -44,11 +45,11 @@ const PACE_ITEMS = [
 	{ value: "Tranquilo", label: "Tranquilo" },
 	{ value: "Activo", label: "Activo" },
 ];
+// What staff set. "Últimos lugares" and "Agotada" also show on their own when seats run low or out.
 const STATUS_ITEMS = [
-	{ value: "available", label: "Lugares disponibles" },
-	{ value: "few", label: "Últimos lugares" },
+	{ value: "available", label: "Abierta" },
 	{ value: "guaranteed", label: "Salida garantizada" },
-	{ value: "soldout", label: "Agotada" },
+	{ value: "soldout", label: "Cerrada" },
 ];
 
 /** "Colonia y Carmelo" → "colonia-y-carmelo" (the tour's address on the site). */
@@ -513,7 +514,8 @@ export default function AdminTourPage({
 				<Departures
 					tourId={detail.tour.id}
 					days={detail.tour.days}
-					departures={detail.tour.departures}
+					groupSize={detail.tour.groupSize}
+					departures={detail.departures}
 				/>
 			) : null}
 		</>
@@ -525,28 +527,30 @@ type Dep = {
 	endDate: string;
 	price: string;
 	status: string;
-	spotsLeft: string;
+	capacity: string;
 };
-const depForm = (d?: Departure): Dep => ({
+const depForm = (d?: StoredDeparture, groupSize?: number): Dep => ({
 	date: d?.date ?? "",
-	endDate: d?.endDate ?? "",
+	endDate: d?.end_date ?? "",
 	price: d ? String(d.price) : "",
 	status: d?.status ?? "available",
-	spotsLeft: d?.spotsLeft === undefined ? "" : String(d.spotsLeft),
+	capacity: String(d?.capacity ?? groupSize ?? ""),
 });
 
 /** One departure as an editable row (also the "add" row when `departure` is missing). */
 function DepartureRow(p: {
 	tourId: string;
 	days: number;
-	departure?: Departure;
+	groupSize: number;
+	departure?: StoredDeparture;
 	past?: boolean;
 }) {
 	const router = useRouter();
-	const [v, setV] = useState(() => depForm(p.departure));
+	const [v, setV] = useState(() => depForm(p.departure, p.groupSize));
 	const [errors, setErrors] = useState<Errors>({});
 	const [busy, setBusy] = useState(false);
-	const dirty = JSON.stringify(v) !== JSON.stringify(depForm(p.departure));
+	const dirty =
+		JSON.stringify(v) !== JSON.stringify(depForm(p.departure, p.groupSize));
 	async function save() {
 		setBusy(true);
 		const r = await run(() =>
@@ -564,7 +568,7 @@ function DepartureRow(p: {
 		if (!r.ok) return setErrors(r.errors);
 		setErrors({});
 		toast(p.departure ? "Salida guardada." : "Salida agregada.");
-		if (!p.departure) setV(depForm());
+		if (!p.departure) setV(depForm(undefined, p.groupSize));
 		await router.invalidate();
 	}
 	async function remove() {
@@ -581,7 +585,7 @@ function DepartureRow(p: {
 		if (r?.ok) {
 			toast("Salida borrada.");
 			await router.invalidate();
-		}
+		} else if (r?.error) toast.error(r.error);
 	}
 	const input = (k: keyof Dep, label: string, type = "text") => (
 		<Input
@@ -628,8 +632,21 @@ function DepartureRow(p: {
 					</SelectContent>
 				</Select>
 			</td>
-			<td className="w-24 px-2 py-2">
-				{input("spotsLeft", "Lugares que quedan")}
+			<td className="w-24 px-2 py-2">{input("capacity", "Lugares")}</td>
+			<td className="px-2 py-2 tabular-nums">
+				{p.departure ? (
+					<span
+						className={
+							p.departure.booked >= p.departure.capacity
+								? "font-semibold text-brand-text"
+								: undefined
+						}
+					>
+						{p.departure.booked} / {p.departure.capacity}
+					</span>
+				) : (
+					<span className="text-muted-foreground">—</span>
+				)}
 			</td>
 			<td className="px-2 py-2">
 				<div className="flex items-center gap-1">
@@ -666,7 +683,8 @@ function DepartureRow(p: {
 function Departures(p: {
 	tourId: string;
 	days: number;
-	departures: Departure[];
+	groupSize: number;
+	departures: StoredDeparture[];
 }) {
 	const today = new Date().toISOString().slice(0, 10);
 	return (
@@ -676,21 +694,29 @@ function Departures(p: {
 					Salidas
 				</H3>
 				<p className="text-muted-foreground">
-					Fechas, precio por persona y estado. «Últimos lugares» pide cuántos
-					quedan. Sin regreso, se calcula con los días del tour.
+					Fechas, precio por persona y lugares a la venta. «Últimos lugares» y
+					«Agotada» se muestran solos según lo reservado; acá solo marcás si
+					está garantizada o la cerrás. Sin regreso, se calcula con los días del
+					tour.
 				</p>
 			</div>
 			<div className="overflow-x-auto rounded-lg border">
-				<table className="w-full min-w-[820px] text-left text-small">
+				<table className="w-full min-w-[900px] text-left text-small">
 					<thead className="border-b bg-muted/50 text-muted-foreground">
 						<tr>
-							{["Salida", "Regreso", "Precio", "Estado", "Lugares", ""].map(
-								(h) => (
-									<th key={h} className="px-4 py-3 font-medium">
-										{h}
-									</th>
-								),
-							)}
+							{[
+								"Salida",
+								"Regreso",
+								"Precio",
+								"Estado",
+								"Lugares",
+								"Reservados",
+								"",
+							].map((h) => (
+								<th key={h} className="px-4 py-3 font-medium">
+									{h}
+								</th>
+							))}
 						</tr>
 					</thead>
 					<tbody className="[&>tr]:border-b">
@@ -699,6 +725,7 @@ function Departures(p: {
 								key={d.id}
 								tourId={p.tourId}
 								days={p.days}
+								groupSize={p.groupSize}
 								departure={d}
 								past={d.date < today}
 							/>
@@ -707,23 +734,25 @@ function Departures(p: {
 							key={`new-${p.departures.length}`}
 							tourId={p.tourId}
 							days={p.days}
+							groupSize={p.groupSize}
 						/>
 					</tbody>
 				</table>
 			</div>
-			<Weekly tourId={p.tourId} />
+			<Weekly tourId={p.tourId} groupSize={p.groupSize} />
 		</section>
 	);
 }
 
 /** The same departure every week for a season. */
-function Weekly(p: { tourId: string }) {
+function Weekly(p: { tourId: string; groupSize: number }) {
 	const router = useRouter();
 	const [v, setV] = useState({
 		date: "",
 		until: "",
 		price: "",
 		status: "available",
+		capacity: String(p.groupSize),
 	});
 	const [errors, setErrors] = useState<Errors>({});
 	const [busy, setBusy] = useState(false);
@@ -751,7 +780,7 @@ function Weekly(p: { tourId: string }) {
 			<form
 				onSubmit={add}
 				noValidate
-				className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_8rem_minmax(12rem,1fr)_auto]"
+				className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_7rem_6rem_minmax(11rem,1fr)_auto]"
 			>
 				<F label="Primera salida" error={errors.date}>
 					{(id) => (
@@ -783,10 +812,20 @@ function Weekly(p: { tourId: string }) {
 						/>
 					)}
 				</F>
-				<F label="Estado" error={errors.status ?? errors.spotsLeft}>
+				<F label="Lugares" error={errors.capacity}>
+					{(id) => (
+						<Input
+							id={id}
+							inputMode="numeric"
+							value={v.capacity}
+							onChange={(e) => setV({ ...v, capacity: e.target.value })}
+						/>
+					)}
+				</F>
+				<F label="Estado" error={errors.status}>
 					{(id) => (
 						<Select
-							items={STATUS_ITEMS.filter((o) => o.value !== "few")}
+							items={STATUS_ITEMS}
 							value={v.status}
 							onValueChange={(x) => x && setV({ ...v, status: x as string })}
 						>
@@ -794,7 +833,7 @@ function Weekly(p: { tourId: string }) {
 								<SelectValue />
 							</SelectTrigger>
 							<SelectContent>
-								{STATUS_ITEMS.filter((o) => o.value !== "few").map((o) => (
+								{STATUS_ITEMS.map((o) => (
 									<SelectItem key={o.value} value={o.value}>
 										{o.label}
 									</SelectItem>

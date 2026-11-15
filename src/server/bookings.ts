@@ -1,0 +1,215 @@
+// The traveller's side of a booking: hold seats, send the details, see the result. Addressed by the
+// booking's random id (never by its short code), and every rule about seats lives in the SQL
+// (lib/bookings.ts).
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
+import type { Departure } from "#/components/wayfare";
+import { AGENCY } from "#/data/agency";
+import { isSameOrigin } from "#/lib/access";
+import {
+	type BookingStatus,
+	bookingCode,
+	bookingId,
+	type Contact,
+	checkContact,
+	checkHold,
+	departureView,
+	HOLD_SQL,
+	type Payment,
+	SUBMIT_SQL,
+} from "#/lib/bookings";
+import { type TourContent, type TourDetail, tourDetail } from "#/lib/catalog";
+import type { Errors } from "#/lib/tour-input";
+import { db, loadTours, today } from "./catalog";
+
+/** Holding and sending come from the site's own pages (not scripted from other sites). */
+const fromSite = createServerOnlyFn(async () => {
+	const { getRequest } = await import("@tanstack/react-start/server");
+	if (!isSameOrigin(getRequest()))
+		throw new Error("Pedido rechazado: no salió del sitio.");
+});
+
+export type Booking = {
+	id: string;
+	code: string;
+	status: BookingStatus;
+	departureId: string;
+	adults: number;
+	children: number;
+	total: number;
+	/** While held: when the seats go back (ISO). */
+	holdUntil: string | null;
+	contact: Contact | null;
+	payment: Payment | null;
+};
+
+export type BookingView = {
+	booking: Booking;
+	detail: TourDetail;
+	departure: Departure;
+};
+
+/** A booking with its tour and departure, whatever their state now (it may be past or unpublished). */
+const loadBooking = createServerOnlyFn(
+	async (id: string): Promise<BookingView | null> => {
+		const DB = await db();
+		const r = await DB.prepare(
+			"SELECT * FROM bookings WHERE agency_id = ? AND id = ?",
+		)
+			.bind(AGENCY.id, id)
+			.first<Record<string, unknown>>();
+		if (!r) return null;
+		const [found] = await loadTours({
+			published: false,
+			upcoming: false,
+			id: String(r.tour_id),
+		});
+		const dep = found?.departures.find((d) => d.id === r.departure_id);
+		if (!found || !dep) return null;
+		return {
+			booking: {
+				id: String(r.id),
+				code: String(r.code),
+				status: r.status as BookingStatus,
+				departureId: String(r.departure_id),
+				adults: Number(r.adults),
+				children: Number(r.children),
+				total: Number(r.total),
+				holdUntil: r.hold_until ? String(r.hold_until) : null,
+				contact: r.contact ? (JSON.parse(String(r.contact)) as Contact) : null,
+				payment: r.payment ? (JSON.parse(String(r.payment)) as Payment) : null,
+			},
+			detail: tourDetail(
+				found.tour,
+				JSON.parse(found.row.content) as TourContent,
+			),
+			departure: departureView(dep),
+		};
+	},
+);
+
+export type HoldResult =
+	| { ok: true; id: string }
+	| { ok: false; reason: "gone" | "group" | "full"; spotsLeft?: number };
+
+/**
+ * Hold seats for a group on a departure, for the agency's hold time. Refused (with why) when the
+ * date isn't open, the group is bigger than the tour takes, or the seats are gone.
+ */
+export const holdSeats = createServerFn({ method: "POST" })
+	.validator((raw: unknown) => {
+		const input = checkHold(raw);
+		if (!input) throw new Error("Pedido inválido.");
+		return input;
+	})
+	.handler(async ({ data }): Promise<HoldResult> => {
+		await fromSite();
+		// ponytail: anyone can hold seats for 30 minutes; add Turnstile here if bots start sitting on them.
+		const DB = await db();
+		const now = new Date();
+		const until = new Date(now.getTime() + AGENCY.policy.holdMinutes * 60_000);
+		const id = bookingId();
+		// The short code must be unique per agency: on the rare repeat, try another.
+		for (let attempt = 0; attempt < 5; attempt++) {
+			try {
+				const r = await DB.prepare(HOLD_SQL)
+					.bind(
+						AGENCY.id,
+						id,
+						bookingCode(),
+						data.departureId,
+						data.adults,
+						data.children,
+						until.toISOString(),
+						now.toISOString(),
+						today(),
+					)
+					.run();
+				if (r.meta.changes === 1) return { ok: true, id };
+				break;
+			} catch (e) {
+				if (!String(e).includes("UNIQUE")) throw e;
+			}
+		}
+		// Not held: say why, so the page can offer the right way out.
+		const row = await DB.prepare(
+			`SELECT d.status, d.date, d.capacity, t.published, json_extract(t.data, '$.groupSize') AS group_size,
+			 coalesce((SELECT sum(b.adults + b.children) FROM bookings b WHERE b.agency_id = d.agency_id
+			   AND b.departure_id = d.id AND (b.status IN ('received', 'confirmed')
+			   OR (b.status = 'held' AND b.hold_until > ?3))), 0) AS booked
+			 FROM departures d JOIN tours t ON t.agency_id = d.agency_id AND t.id = d.tour_id
+			 WHERE d.agency_id = ?1 AND d.id = ?2`,
+		)
+			.bind(AGENCY.id, data.departureId, now.toISOString())
+			.first<{
+				status: string;
+				date: string;
+				capacity: number;
+				published: number;
+				group_size: number;
+				booked: number;
+			}>();
+		if (!row?.published || row.status === "soldout" || row.date < today())
+			return { ok: false, reason: "gone" };
+		if (data.adults + data.children > row.group_size)
+			return { ok: false, reason: "group" };
+		return {
+			ok: false,
+			reason: "full",
+			spotsLeft: Math.max(0, row.capacity - row.booked),
+		};
+	});
+
+const idOf = (raw: unknown) => {
+	const id = String(raw ?? "");
+	if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error("Reserva desconocida.");
+	return id;
+};
+
+/** A booking by its private id, for checkout and confirmation (null if there's none). */
+export const getBooking = createServerFn()
+	.validator((raw: unknown) => String(raw ?? "").slice(0, 36))
+	.handler(async ({ data: id }) =>
+		/^[0-9a-f-]{36}$/.test(id) ? loadBooking(id) : null,
+	);
+
+export type SubmitResult =
+	| { ok: true }
+	| { ok: false; errors: Errors }
+	| { ok: false; reason: "expired" | "gone" };
+
+/** Send a held booking with the travellers' details and how they'll pay. */
+export const submitBooking = createServerFn({ method: "POST" })
+	.validator((raw: unknown) => {
+		const o = (raw ?? {}) as { id?: unknown; form?: unknown };
+		return { id: idOf(o.id), form: o.form };
+	})
+	.handler(async ({ data }): Promise<SubmitResult> => {
+		await fromSite();
+		const view = await loadBooking(data.id);
+		if (!view) return { ok: false, reason: "gone" };
+		const { booking } = view;
+		// Sent twice (double click, back button): it's already in.
+		if (booking.status !== "held") return { ok: true };
+		const checked = checkContact(
+			data.form,
+			booking.adults + booking.children,
+			AGENCY.policy.installments,
+		);
+		if (!checked.ok) return checked;
+		const DB = await db();
+		const r = await DB.prepare(SUBMIT_SQL)
+			.bind(
+				AGENCY.id,
+				data.id,
+				JSON.stringify(checked.contact),
+				JSON.stringify(checked.payment),
+				new Date().toISOString(),
+				today(),
+			)
+			.run();
+		// ponytail: no email yet; the agency sees it in /admin/reservas. Send the confirmation email
+		// here once a provider is chosen.
+		return r.meta.changes === 1
+			? { ok: true }
+			: { ok: false, reason: "expired" };
+	});

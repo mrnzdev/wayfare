@@ -28,7 +28,8 @@ export type TourInput = {
 };
 
 export const PACES = ["Tranquilo", "Activo"];
-export const STATUSES = ["available", "few", "guaranteed", "soldout"] as const;
+// What staff set on a departure. "Últimos lugares" and "Agotada" also follow from the seats left.
+export const STATUSES = ["available", "guaranteed", "soldout"] as const;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -141,13 +142,13 @@ export function checkTour(raw: unknown): Checked<TourInput> {
 		: { ok: true, value };
 }
 
-export type DepartureInput = Required<
-	Pick<Departure, "date" | "price" | "status">
-> & {
+export type DepartureInput = Pick<Departure, "date" | "price"> & {
 	id?: string;
 	tourId: string;
 	endDate?: string;
-	spotsLeft?: number;
+	status: (typeof STATUSES)[number];
+	/** Seats the departure sells. */
+	capacity: number;
 };
 
 export function checkDeparture(raw: unknown): Checked<DepartureInput> {
@@ -160,11 +161,6 @@ export function checkDeparture(raw: unknown): Checked<DepartureInput> {
 	const status = o.status as DepartureInput["status"];
 	if (!STATUSES.includes(status as (typeof STATUSES)[number]))
 		errors.status = "Elegí un estado.";
-	const hasSpots =
-		o.spotsLeft !== undefined && o.spotsLeft !== null && o.spotsLeft !== "";
-	const spots = hasSpots ? int("spotsLeft", 0, 100, "Lugares") : undefined;
-	if (status === "few" && !hasSpots)
-		errors.spotsLeft = "Con «Últimos lugares», decí cuántos quedan.";
 	const id = typeof o.id === "string" && o.id ? o.id : undefined;
 	if (id && !/^[a-z0-9-]{1,80}$/.test(id)) errors.id = "Salida desconocida.";
 	const tourId = typeof o.tourId === "string" ? o.tourId : "";
@@ -176,7 +172,7 @@ export function checkDeparture(raw: unknown): Checked<DepartureInput> {
 		...(end ? { endDate: end } : {}),
 		price: int("price", 1, 100_000, "Precio"),
 		status,
-		...(spots === undefined ? {} : { spotsLeft: spots }),
+		capacity: int("capacity", 1, 500, "Lugares"),
 	};
 	return Object.keys(errors).length
 		? { ok: false, errors }

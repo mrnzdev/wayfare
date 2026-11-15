@@ -1,0 +1,267 @@
+import { Link, useRouter } from "@tanstack/react-router";
+import { Mail } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { H1, Lead } from "#/components/page";
+import { Badge } from "#/components/ui/badge";
+import { Button } from "#/components/ui/button";
+import { ToggleGroup, ToggleGroupItem } from "#/components/ui/toggle-group";
+import {
+	cap,
+	formatDate,
+	formatMoney,
+	plural,
+	WhatsAppIcon,
+	waHref,
+} from "#/components/wayfare";
+import { AGENCY } from "#/data/agency";
+import type { BookingStatus } from "#/lib/bookings";
+import { type AdminBooking, setBookingStatus } from "#/server/admin";
+
+const STATUS: Record<
+	Exclude<BookingStatus, "held">,
+	{ label: string; tone: "outline" | "lagoon" | "destructive" }
+> = {
+	received: { label: "Por confirmar", tone: "outline" },
+	confirmed: { label: "Confirmada", tone: "lagoon" },
+	cancelled: { label: "Cancelada", tone: "destructive" },
+};
+const PAY = {
+	card: "Tarjeta",
+	mercadopago: "Mercado Pago",
+	transfer: "Transferencia",
+	cash: "Abitab / Redpagos",
+};
+const FILTERS = [
+	{ value: "received", label: "Por confirmar" },
+	{ value: "confirmed", label: "Confirmadas" },
+	{ value: "cancelled", label: "Canceladas" },
+	{ value: "all", label: "Todas" },
+] as const;
+
+export default function AdminBookingsPage({
+	bookings,
+}: {
+	bookings: AdminBooking[];
+}) {
+	const router = useRouter();
+	const waiting = bookings.filter((b) => b.status === "received").length;
+	// Open on what needs an answer; everything when nothing does.
+	const [filter, setFilter] = useState<(typeof FILTERS)[number]["value"]>(
+		waiting ? "received" : "all",
+	);
+	const [busy, setBusy] = useState<string | null>(null);
+	const shown = bookings.filter((b) => filter === "all" || b.status === filter);
+
+	async function answer(b: AdminBooking, status: "confirmed" | "cancelled") {
+		if (
+			status === "cancelled" &&
+			!window.confirm(
+				`¿Cancelar la reserva ${b.code}? Sus lugares quedan libres.`,
+			)
+		)
+			return;
+		setBusy(b.id);
+		try {
+			const r = await setBookingStatus({ data: { id: b.id, status } });
+			if (r.ok) {
+				toast(
+					status === "confirmed"
+						? `${b.code} confirmada. Avisale al viajero.`
+						: `${b.code} cancelada: sus lugares quedaron libres.`,
+				);
+				await router.invalidate();
+			} else
+				toast.error("Esa reserva cambió mientras tanto. Recargá la página.");
+		} catch (e) {
+			toast.error((e as Error).message);
+		} finally {
+			setBusy(null);
+		}
+	}
+
+	return (
+		<>
+			<div className="flex flex-col gap-2">
+				<H1 className="text-h1">Reservas</H1>
+				<Lead>
+					{waiting
+						? `${plural(waiting, "reserva espera", "reservas esperan")} tu respuesta. El sitio les promete una en menos de ${AGENCY.policy.confirmHours} h.`
+						: "Nada esperando respuesta."}
+				</Lead>
+			</div>
+			<ToggleGroup
+				variant="segment"
+				aria-label="Mostrar"
+				className="mt-6 w-auto"
+				value={[filter]}
+				onValueChange={(v) => v[0] && setFilter(v[0] as typeof filter)}
+			>
+				{FILTERS.map((f) => (
+					<ToggleGroupItem key={f.value} value={f.value} className="px-4">
+						{f.label}
+						{f.value === "received" && waiting ? (
+							<span className="tabular-nums"> ({waiting})</span>
+						) : null}
+					</ToggleGroupItem>
+				))}
+			</ToggleGroup>
+			{shown.length ? (
+				<div className="mt-6 overflow-x-auto rounded-lg border">
+					<table className="w-full min-w-[960px] text-left text-small">
+						<thead className="border-b bg-muted/50 text-muted-foreground">
+							<tr>
+								{[
+									"Reserva",
+									"Tour y fecha",
+									"Viajero",
+									"Total",
+									"Estado",
+									"",
+								].map((h) => (
+									<th key={h} className="px-4 py-3 font-medium">
+										{h}
+									</th>
+								))}
+							</tr>
+						</thead>
+						<tbody>
+							{shown.map((b) => {
+								const c = b.contact;
+								const message = `Hola${c ? ` ${c.name.split(/\s+/)[0]}` : ""}, te escribimos de ${AGENCY.name} por tu reserva ${b.code} (${b.tourTitle}, ${formatDate(b.date)}).`;
+								return (
+									<tr key={b.id} className="border-b align-top last:border-b-0">
+										<td className="px-4 py-3">
+											<span className="font-mono font-semibold">{b.code}</span>
+											<span className="block text-muted-foreground">
+												{formatDate(b.createdAt.slice(0, 10))}
+											</span>
+										</td>
+										<td className="px-4 py-3">
+											<Link
+												to="/admin/tours/$id"
+												params={{ id: b.tourId }}
+												className="rounded-sm font-semibold text-foreground underline decoration-line-strong underline-offset-3"
+											>
+												{b.tourTitle}
+											</Link>
+											<span className="block text-muted-foreground">
+												{cap(formatDate(b.date))} ·{" "}
+												{[
+													plural(b.adults, "adulto", "adultos"),
+													b.children
+														? plural(b.children, "menor", "menores")
+														: "",
+												]
+													.filter(Boolean)
+													.join(", ")}
+											</span>
+										</td>
+										<td className="px-4 py-3">
+											{c ? (
+												<>
+													<span className="font-semibold">{c.name}</span>
+													<span className="block text-muted-foreground">
+														{c.email}
+													</span>
+													{c.phone ? (
+														<span className="block text-muted-foreground">
+															{c.phone}
+														</span>
+													) : null}
+												</>
+											) : (
+												"—"
+											)}
+										</td>
+										<td className="px-4 py-3 tabular-nums">
+											<span className="font-semibold">
+												{formatMoney(b.total)}
+											</span>
+											{b.payment ? (
+												<span className="block text-muted-foreground">
+													{PAY[b.payment.method]}
+													{b.payment.installments > 1
+														? ` · ${b.payment.installments} cuotas`
+														: ""}
+												</span>
+											) : null}
+										</td>
+										<td className="px-4 py-3">
+											{b.status !== "held" ? (
+												<Badge variant={STATUS[b.status].tone}>
+													{STATUS[b.status].label}
+												</Badge>
+											) : null}
+										</td>
+										<td className="px-4 py-3">
+											<div className="flex flex-wrap items-center justify-end gap-1">
+												{b.status === "received" ? (
+													<Button
+														size="sm"
+														disabled={busy === b.id}
+														onClick={() => answer(b, "confirmed")}
+													>
+														Confirmar
+													</Button>
+												) : null}
+												{b.status !== "cancelled" ? (
+													<Button
+														size="sm"
+														variant="outline"
+														disabled={busy === b.id}
+														onClick={() => answer(b, "cancelled")}
+													>
+														Cancelar
+													</Button>
+												) : null}
+												{c?.phone ? (
+													<Button
+														size="icon-sm"
+														variant="ghost"
+														nativeButton={false}
+														aria-label={`WhatsApp a ${c.name}`}
+														render={
+															<a
+																href={waHref(c.phone, message)}
+																target="_blank"
+																rel="noopener noreferrer"
+															/>
+														}
+													>
+														<WhatsAppIcon />
+													</Button>
+												) : null}
+												{c ? (
+													<Button
+														size="icon-sm"
+														variant="ghost"
+														nativeButton={false}
+														aria-label={`Email a ${c.name}`}
+														render={
+															<a
+																href={`mailto:${c.email}?subject=${encodeURIComponent(`Tu reserva ${b.code}`)}&body=${encodeURIComponent(message)}`}
+															/>
+														}
+													>
+														<Mail />
+													</Button>
+												) : null}
+											</div>
+										</td>
+									</tr>
+								);
+							})}
+						</tbody>
+					</table>
+				</div>
+			) : (
+				<p className="mt-6 rounded-lg border border-dashed p-8 text-center text-muted-foreground">
+					{bookings.length
+						? "Ninguna con este estado."
+						: "Todavía no hay reservas."}
+				</p>
+			)}
+		</>
+	);
+}

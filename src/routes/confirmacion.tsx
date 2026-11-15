@@ -3,25 +3,21 @@ import { pageTitle } from "#/data/agency";
 import ConfirmationPage, {
 	type ConfirmationSearch,
 } from "#/pages/ConfirmationPage";
-import { getTourDetail } from "#/server/catalog";
+import { getBooking } from "#/server/bookings";
 
 export const Route = createFileRoute("/confirmacion")({
+	// Only the booking's private id: names and emails never travel in the URL.
 	validateSearch: (s: Record<string, unknown>): ConfirmationSearch => ({
-		tour: String(s.tour ?? ""),
-		salida: String(s.salida ?? ""),
-		adultos: Math.max(1, Number(s.adultos) || 1),
-		menores: Math.max(0, Number(s.menores) || 0),
-		codigo: String(s.codigo ?? ""),
-		nombre: s.nombre ? String(s.nombre) : undefined,
-		email: s.email ? String(s.email) : undefined,
-		pago: s.pago ? String(s.pago) : undefined,
-		cuotas: Number(s.cuotas) || undefined,
+		reserva: String(s.reserva ?? ""),
 	}),
-	loaderDeps: ({ search }) => ({ tour: search.tour, codigo: search.codigo }),
+	loaderDeps: ({ search }) => search,
 	loader: async ({ deps }) => {
-		const detail = await getTourDetail({ data: deps.tour });
-		if (!detail || !deps.codigo) throw redirect({ to: "/mis-viajes" });
-		return detail;
+		const view = await getBooking({ data: deps.reserva });
+		if (!view) throw redirect({ to: "/mis-viajes" });
+		// Still being filled in: back to the form.
+		if (view.booking.status === "held")
+			throw redirect({ to: "/checkout", search: { reserva: deps.reserva } });
+		return view;
 	},
 	head: () => ({
 		meta: [
@@ -30,11 +26,6 @@ export const Route = createFileRoute("/confirmacion")({
 		],
 	}),
 	component: function Confirmacion() {
-		return (
-			<ConfirmationPage
-				detail={Route.useLoaderData()}
-				search={Route.useSearch()}
-			/>
-		);
+		return <ConfirmationPage view={Route.useLoaderData()} />;
 	},
 });

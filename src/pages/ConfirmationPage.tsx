@@ -33,16 +33,17 @@ import {
 	WhatsAppButton,
 } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
-import type { TourDetail } from "#/lib/catalog";
-import type { CheckoutSearch } from "./CheckoutPage";
+import type { BookingView } from "#/server/bookings";
 
-export type ConfirmationSearch = CheckoutSearch & {
-	codigo: string;
-	nombre?: string;
-	email?: string;
-	pago?: string;
-	cuotas?: number;
-};
+/** /confirmacion?reserva=<id>: the booking's private id, nothing personal in the URL. */
+export type ConfirmationSearch = { reserva: string };
+
+// The ticket's badge for each answer the agency can give.
+const STATUS = {
+	received: { label: "Por confirmar", tone: "outline" },
+	confirmed: { label: "Confirmada", tone: "lagoon" },
+	cancelled: { label: "Cancelada", tone: "destructive" },
+} as const;
 
 // Three-letter codes for the ticket, like an airport code.
 const CODES: Record<string, string> = {
@@ -89,21 +90,18 @@ function icsHref(p: {
 	return `data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}`;
 }
 
-export default function ConfirmationPage({
-	detail,
-	search,
-}: {
-	detail: TourDetail;
-	search: ConfirmationSearch;
-}) {
+export default function ConfirmationPage({ view }: { view: BookingView }) {
+	const { detail, departure: dep, booking } = view;
 	const t = detail.tour;
-	const dep =
-		detail.departures.find((d) => d.id === search.salida) ||
-		detail.departures[0];
-	const total = dep.price * search.adultos + detail.childPrice * search.menores;
+	const { total, code } = booking;
+	const status =
+		STATUS[booking.status === "held" ? "received" : booking.status];
+	const firstName = booking.contact?.name.split(/\s+/)[0];
+	const email = booking.contact?.email;
+	const pay = booking.payment;
 	const travellers = [
-		plural(search.adultos, "adulto", "adultos"),
-		search.menores ? plural(search.menores, "menor", "menores") : "",
+		plural(booking.adults, "adulto", "adultos"),
+		booking.children ? plural(booking.children, "menor", "menores") : "",
 	]
 		.filter(Boolean)
 		.join(", ");
@@ -113,17 +111,17 @@ export default function ConfirmationPage({
 		dateToIso(new Date(y, m - 1, d - AGENCY.policy.freeUntilDays)),
 	);
 	const payStep =
-		search.pago === "card" && search.cuotas && search.cuotas > 1
+		pay?.method === "card" && pay.installments > 1
 			? {
 					title: "Pagá la primera cuota",
-					text: `Elegiste ${search.cuotas} cuotas de ${formatMoney(total / search.cuotas)} con tarjeta. El primer cobro se hace cuando confirmamos la salida.`,
+					text: `Elegiste ${pay.installments} cuotas de ${formatMoney(total / pay.installments)} con tarjeta. El primer cobro se hace cuando confirmamos la salida.`,
 				}
-			: search.pago === "cash"
+			: pay?.method === "cash"
 				? {
 						title: "Pagá en Abitab o Redpagos",
 						text: "Te mandamos el código de pago por email. Tenés 48 h para pagar o el lugar se libera.",
 					}
-				: search.pago === "transfer"
+				: pay?.method === "transfer"
 					? {
 							title: "Hacé la transferencia",
 							text: "Te mandamos los datos de la cuenta por email. Confirmamos en 24 h hábiles.",
@@ -136,7 +134,7 @@ export default function ConfirmationPage({
 		{
 			icon: <Clock className="size-6" />,
 			title: `Te confirmamos en menos de ${AGENCY.policy.confirmHours} h`,
-			text: `Por email y WhatsApp. Si tenés dudas, mencioná tu código ${search.codigo}.`,
+			text: `Por email y WhatsApp. Si tenés dudas, mencioná tu código ${code}.`,
 		},
 		{
 			icon: <CreditCard className="size-6" />,
@@ -172,20 +170,35 @@ export default function ConfirmationPage({
 				<Split>
 					<Stack>
 						<div className="flex flex-col items-start gap-4" role="status">
-							<IconTile ok>
-								<Check className="size-6" strokeWidth={2.6} />
-							</IconTile>
-							<H1>
-								¡Listo{search.nombre ? `, ${search.nombre}` : ""}! Nos vemos en{" "}
-								{t.place}.
-							</H1>
-							{/* Received, not confirmed: the agency confirms within policy.confirmHours. */}
-							<Lead>
-								Recibimos tu reserva y te guardamos los lugares. Te la
-								confirmamos en menos de {AGENCY.policy.confirmHours} h
-								{search.email ? ` a ${search.email}` : " por email"} y por
-								WhatsApp.
-							</Lead>
+							{booking.status === "cancelled" ? (
+								<>
+									<H1>Esta reserva está cancelada</H1>
+									<Lead>
+										Si es un error o querés otra fecha, escribinos y lo
+										resolvemos.
+									</Lead>
+								</>
+							) : (
+								<>
+									<IconTile ok>
+										<Check className="size-6" strokeWidth={2.6} />
+									</IconTile>
+									<H1>
+										¡Listo{firstName ? `, ${firstName}` : ""}! Nos vemos en{" "}
+										{t.place}.
+									</H1>
+									{booking.status === "confirmed" ? (
+										<Lead>Tu reserva está confirmada.</Lead>
+									) : (
+										// Received, not confirmed: the agency confirms within policy.confirmHours.
+										<Lead>
+											Recibimos tu reserva y te guardamos los lugares. Te la
+											confirmamos en menos de {AGENCY.policy.confirmHours} h
+											{email ? ` a ${email}` : " por email"} y por WhatsApp.
+										</Lead>
+									)}
+								</>
+							)}
 						</div>
 						<Stack sub>
 							<TicketStub
@@ -205,21 +218,21 @@ export default function ConfirmationPage({
 									{ label: "Viajeros", value: travellers },
 								]}
 								total={total}
-								status="Por confirmar"
-								statusTone="outline"
-								code={search.codigo}
+								status={status.label}
+								statusTone={status.tone}
+								code={code}
 							/>
 							<div className="flex flex-wrap items-center gap-3">
 								<ButtonLink
 									variant="secondary"
 									href={icsHref({
-										code: search.codigo,
+										code,
 										title: t.title,
 										start: dep.date,
 										end: dep.endDate,
 										location: detail.meeting.title,
 									})}
-									download={`${search.codigo}.ics`}
+									download={`${code}.ics`}
 								>
 									<CalendarPlus data-icon="inline-start" />
 									Agregar al calendario
@@ -273,7 +286,7 @@ export default function ConfirmationPage({
 						<WhatsAppButton
 							phone={AGENCY.whatsapp}
 							block
-							message={`Hola, tengo una consulta sobre mi reserva ${search.codigo}.`}
+							message={`Hola, tengo una consulta sobre mi reserva ${code}.`}
 						>
 							Escribinos por WhatsApp
 						</WhatsAppButton>

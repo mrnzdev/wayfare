@@ -36,6 +36,23 @@ function AdminLayout() {
 						<AgencyLogo size={22} />
 						<span className="type-label text-muted-foreground">Panel</span>
 					</Link>
+					<nav aria-label="Panel" className="flex gap-1">
+						{(
+							[
+								["/admin", "Tours"],
+								["/admin/reservas", "Reservas"],
+							] as const
+						).map(([to, label]) => (
+							<Link
+								key={to}
+								to={to}
+								activeOptions={{ exact: to === "/admin" }}
+								className="inline-flex h-control-sm items-center rounded-pill px-4 font-medium text-foreground no-underline hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-[status=active]:bg-foreground data-[status=active]:text-background"
+							>
+								{label}
+							</Link>
+						))}
+					</nav>
 					<span className="ml-auto truncate text-small text-muted-foreground max-sm:hidden">
 						{session.email}
 					</span>

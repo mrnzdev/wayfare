@@ -1,4 +1,4 @@
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import {
 	ArrowRight,
 	ExternalLink,
@@ -8,6 +8,7 @@ import {
 	TriangleAlert,
 } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import {
 	Aside,
 	Eyebrow,
@@ -57,6 +58,7 @@ import {
 	Includes,
 	Itinerary,
 	mapsHref,
+	type Reservation,
 	ReviewCard,
 	RouteArt,
 	RouteMap,
@@ -68,6 +70,7 @@ import { AGENCY } from "#/data/agency";
 import { related, type TourDetail } from "#/lib/catalog";
 import { nextDeparture } from "#/lib/search";
 import { cn } from "#/lib/utils";
+import { holdSeats } from "#/server/bookings";
 
 // Waitlist months: the tour's own season (from its first date, three months on), never a fixed list.
 const monthName = new Intl.DateTimeFormat("es-UY", { month: "long" });
@@ -85,8 +88,9 @@ function waitlistMonths(first?: string) {
 	return [...months, { value: "any", label: "Cualquier mes" }];
 }
 
-// Why checkout sent them back here (an old or edited link).
+// Why the seats couldn't be held (the date closed, it's full for the group, the group is too big).
 export const AVISOS = ["fecha", "lugar", "grupo"] as const;
+const AVISO_FOR = { gone: "fecha", full: "lugar", group: "grupo" } as const;
 export type TourSearch = {
 	salida?: string;
 	personas?: number;
@@ -101,6 +105,40 @@ export default function TourPage({
 	search?: TourSearch;
 }) {
 	const navigate = useNavigate();
+	const router = useRouter();
+	// Reservar holds the seats first; checkout then fills in that held booking.
+	async function reserve(r: Reservation) {
+		const held = await holdSeats({
+			data: {
+				departureId: r.departure.id,
+				adults: r.adults,
+				children: r.children,
+			},
+		}).catch((e: Error) => {
+			toast.error(
+				e.message || "No pudimos guardar los lugares. Probá de nuevo.",
+			);
+			return null;
+		});
+		if (!held) return;
+		if (held.ok) {
+			await navigate({ to: "/checkout", search: { reserva: held.id } });
+			return;
+		}
+		// Not held: say why above the dates, and reload them (someone may have just taken the seats).
+		await navigate({
+			to: "/tours/$slug",
+			params: { slug: t.id },
+			search: {
+				personas: r.adults + r.children,
+				salida: r.departure.id,
+				aviso: AVISO_FOR[held.reason],
+			},
+			hash: "reservar",
+			replace: true,
+		});
+		await router.invalidate();
+	}
 	const t = detail.tour;
 	const soldOut = detail.departures.every((d) => d.status === "soldout");
 	const [act, setAct] = useState(1);
@@ -425,17 +463,7 @@ export default function TourPage({
 							alternativesHref="#parecidas"
 							months={waitlistMonths(detail.departures[0]?.date)}
 							onJoin={() => new Promise((r) => setTimeout(r, 600))}
-							onReserve={(r) =>
-								navigate({
-									to: "/checkout",
-									search: {
-										tour: t.id,
-										salida: r.departure.id,
-										adultos: r.adults,
-										menores: r.children,
-									},
-								})
-							}
+							onReserve={reserve}
 						/>
 					</Aside>
 				</Split>

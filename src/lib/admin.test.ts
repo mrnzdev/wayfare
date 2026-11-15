@@ -141,14 +141,14 @@ test("bad tour input is refused field by field", () => {
 	assert.equal(checkTour(null).ok, false);
 });
 
-test("departures: valid dates, return after leaving, a count for «últimos lugares»", () => {
+test("departures: valid dates, return after leaving, seats to sell", () => {
 	const ok = checkDeparture({
 		tourId: "colonia",
 		date: "2027-01-08",
 		endDate: "2027-01-10",
 		price: 490,
-		status: "few",
-		spotsLeft: 3,
+		status: "guaranteed",
+		capacity: 14,
 	});
 	assert.ok(ok.ok);
 	const bad = checkDeparture({
@@ -156,23 +156,18 @@ test("departures: valid dates, return after leaving, a count for «últimos luga
 		date: "2027-02-30",
 		endDate: "2026-01-01",
 		price: 0,
-		status: "maybe",
+		status: "few",
+		capacity: 0,
 	});
 	assert.ok(!bad.ok);
 	assert.deepEqual(Object.keys(bad.errors).sort(), [
+		"capacity",
 		"date",
 		"endDate",
 		"price",
 		"status",
 		"tourId",
 	]);
-	const few = checkDeparture({
-		tourId: "colonia",
-		date: "2027-01-08",
-		price: 1,
-		status: "few",
-	});
-	assert.ok(!few.ok && "spotsLeft" in few.errors);
 });
 
 test("weekly departures: every 7 days, inclusive, capped at 60", () => {

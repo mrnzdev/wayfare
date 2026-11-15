@@ -18,6 +18,7 @@ import { Route as MisViajesRouteImport } from './routes/mis-viajes'
 import { Route as SalidasRouteImport } from './routes/salidas'
 import { Route as SistemaRouteImport } from './routes/sistema'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
+import { Route as AdminReservasRouteImport } from './routes/admin.reservas'
 import { Route as ToursSlugRouteImport } from './routes/tours.$slug'
 import { Route as AdminToursIdRouteImport } from './routes/admin.tours.$id'
 
@@ -66,6 +67,11 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminReservasRoute = AdminReservasRouteImport.update({
+  id: '/reservas',
+  path: '/reservas',
+  getParentRoute: () => AdminRoute,
+} as any)
 const ToursSlugRoute = ToursSlugRouteImport.update({
   id: '/tours/$slug',
   path: '/tours/$slug',
@@ -86,6 +92,7 @@ export interface FileRoutesByFullPath {
   '/mis-viajes': typeof MisViajesRoute
   '/salidas': typeof SalidasRoute
   '/sistema': typeof SistemaRoute
+  '/admin/reservas': typeof AdminReservasRoute
   '/tours/$slug': typeof ToursSlugRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/tours/$id': typeof AdminToursIdRoute
@@ -98,6 +105,7 @@ export interface FileRoutesByTo {
   '/mis-viajes': typeof MisViajesRoute
   '/salidas': typeof SalidasRoute
   '/sistema': typeof SistemaRoute
+  '/admin/reservas': typeof AdminReservasRoute
   '/tours/$slug': typeof ToursSlugRoute
   '/admin': typeof AdminIndexRoute
   '/admin/tours/$id': typeof AdminToursIdRoute
@@ -112,6 +120,7 @@ export interface FileRoutesById {
   '/mis-viajes': typeof MisViajesRoute
   '/salidas': typeof SalidasRoute
   '/sistema': typeof SistemaRoute
+  '/admin/reservas': typeof AdminReservasRoute
   '/tours/$slug': typeof ToursSlugRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/tours/$id': typeof AdminToursIdRoute
@@ -127,6 +136,7 @@ export interface FileRouteTypes {
     | '/mis-viajes'
     | '/salidas'
     | '/sistema'
+    | '/admin/reservas'
     | '/tours/$slug'
     | '/admin/'
     | '/admin/tours/$id'
@@ -139,6 +149,7 @@ export interface FileRouteTypes {
     | '/mis-viajes'
     | '/salidas'
     | '/sistema'
+    | '/admin/reservas'
     | '/tours/$slug'
     | '/admin'
     | '/admin/tours/$id'
@@ -152,6 +163,7 @@ export interface FileRouteTypes {
     | '/mis-viajes'
     | '/salidas'
     | '/sistema'
+    | '/admin/reservas'
     | '/tours/$slug'
     | '/admin/'
     | '/admin/tours/$id'
@@ -234,6 +246,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminIndexRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/reservas': {
+      id: '/admin/reservas'
+      path: '/reservas'
+      fullPath: '/admin/reservas'
+      preLoaderRoute: typeof AdminReservasRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/tours/$slug': {
       id: '/tours/$slug'
       path: '/tours/$slug'
@@ -252,11 +271,13 @@ declare module '@tanstack/react-router' {
 }
 
 interface AdminRouteChildren {
+  AdminReservasRoute: typeof AdminReservasRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminToursIdRoute: typeof AdminToursIdRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
+  AdminReservasRoute: AdminReservasRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminToursIdRoute: AdminToursIdRoute,
 }
