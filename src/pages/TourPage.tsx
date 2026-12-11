@@ -161,7 +161,15 @@ export default function TourPage({
 	const share = () => {
 		const data = { title: t.title, url: window.location.href };
 		if (navigator.share) navigator.share(data).catch(() => {});
-		else navigator.clipboard?.writeText(data.url);
+		// No share sheet (most desktops): copy the link, and say so.
+		else
+			(navigator.clipboard
+				? navigator.clipboard.writeText(data.url)
+				: Promise.reject()
+			).then(
+				() => toast("Enlace copiado"),
+				() => toast("Copiá el enlace de la barra de direcciones"),
+			);
 	};
 	const inlineLink =
 		"inline-flex items-center gap-1 rounded-sm text-small font-semibold text-foreground underline decoration-line-strong underline-offset-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
