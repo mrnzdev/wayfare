@@ -765,7 +765,7 @@ export function StickyBookingBar(p: {
 							/>
 						}
 					>
-						<WhatsAppIcon className="size-[22px]" />
+						<WhatsAppIcon className="size-6" />
 					</Button>
 				) : null}
 				{cta.href ? (
@@ -851,7 +851,7 @@ export function CheckoutSteps(p: {
 								)}
 							>
 								{state === "done" ? (
-									<Check className="size-4" strokeWidth={2.6} />
+									<Check className="size-4" strokeWidth={2.5} />
 								) : (
 									i + 1
 								)}
@@ -955,7 +955,7 @@ export function PaymentOptions(p: {
 									<RadioGroupItem value={o.id} id={`${id}-${o.id}`} />
 									<Icon
 										name={o.icon || "card"}
-										className="size-[22px] shrink-0 text-muted-foreground"
+										className="size-6 shrink-0 text-muted-foreground"
 									/>
 									<FieldContent className="gap-0">
 										<FieldTitle>{o.label}</FieldTitle>

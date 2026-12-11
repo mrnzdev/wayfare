@@ -224,7 +224,7 @@ export function Header(p: {
 								/>
 							}
 						>
-							<Menu className="size-[22px]" />
+							<Menu />
 						</SheetTrigger>
 						<SheetContent side="top" className="pt-2">
 							<SheetHeader className="border-b-0">

@@ -5,6 +5,7 @@ import {
 	Heart,
 	MapPin,
 	Share2,
+	Star,
 	TriangleAlert,
 } from "lucide-react";
 import { useState } from "react";
@@ -310,7 +311,11 @@ export default function TourPage({
 							)}
 							{hasReviews ? (
 								<a className={`${inlineLink} ml-2`} href="#opiniones">
-									★ {t.rating.replace(".", ",")} · {t.reviews} opiniones
+									<Star
+										className="size-4 fill-current stroke-none"
+										aria-hidden
+									/>
+									{t.rating.replace(".", ",")} · {t.reviews} opiniones
 								</a>
 							) : null}
 							{/* Wider screens: on the badge line. Phones: over the photo (see Gallery). */}

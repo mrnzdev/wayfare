@@ -263,7 +263,7 @@ export default function ConfirmationPage({
 							) : booking.status === "confirmed" ? (
 								<>
 									<IconTile ok>
-										<Check className="size-6" strokeWidth={2.6} />
+										<Check className="size-6" strokeWidth={2.5} />
 									</IconTile>
 									<H1>
 										¡Listo{firstName ? `, ${firstName}` : ""}! Nos vemos en{" "}

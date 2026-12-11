@@ -468,9 +468,9 @@ export function Includes(p: {
 							)}
 						>
 							{ok ? (
-								<Check className="size-3.5" strokeWidth={2.6} />
+								<Check className="size-3.5" strokeWidth={2.5} />
 							) : (
-								<Minus className="size-3.5" strokeWidth={2.6} />
+								<Minus className="size-3.5" strokeWidth={2.5} />
 							)}
 						</span>
 						<span>
@@ -753,7 +753,7 @@ function Lightbox(p: {
 					<DialogClose
 						render={<Button variant="ghost" size="icon" className={nav} />}
 					>
-						<X className="size-[22px]" />
+						<X className="size-6" />
 						<span className="sr-only">Cerrar galería</span>
 					</DialogClose>
 				</div>

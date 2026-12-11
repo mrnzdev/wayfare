@@ -25,15 +25,15 @@ const buttonVariants = cva(
 			size: {
 				// xs / icon-xs serve shadcn internals (combobox clear, calendar nav); pages use sm and up.
 				xs: "h-8 gap-1.5 px-3 text-small [&_svg:not([class*='size-'])]:size-4",
-				sm: "h-control-sm px-4 text-small",
+				sm: "h-control-sm px-4 text-small [&_svg:not([class*='size-'])]:size-4",
 				default: "h-control-md px-6 text-body",
 				lg: "h-control-lg px-8 text-body",
 				"icon-xs":
 					"size-6 after:absolute after:-inset-2.5 [&_svg:not([class*='size-'])]:size-3.5",
 				"icon-sm":
 					"size-8 after:absolute after:-inset-1.5 [&_svg:not([class*='size-'])]:size-4",
-				icon: "size-control-sm after:absolute after:-inset-0.5",
-				"icon-lg": "size-control-md",
+				icon: "size-control-sm after:absolute after:-inset-0.5 [&_svg:not([class*='size-'])]:size-5",
+				"icon-lg": "size-control-md [&_svg:not([class*='size-'])]:size-5",
 			},
 		},
 		defaultVariants: {

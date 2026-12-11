@@ -211,7 +211,7 @@ export default function HomePage() {
 								disabled={!o.count && !types.includes(o.value)}
 								className="group/chip"
 							>
-								{types.includes(o.value) ? <Check strokeWidth={2.4} /> : null}
+								{types.includes(o.value) ? <Check /> : null}
 								{o.label}
 								<span className="type-label text-muted-foreground group-data-pressed/chip:text-inherit">
 									{o.count}
