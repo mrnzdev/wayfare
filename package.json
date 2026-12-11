@@ -17,8 +17,11 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test src/**/*.test.ts",
     "tokens": "node scripts/tokens.mjs",
-    "db:migrate": "wrangler d1 migrations apply DB --local",
-    "db:seed": "node scripts/seed.ts"
+    "db:migrate": "wrangler d1 migrations apply DB --local --config wrangler.jsonc",
+    "db:seed": "node scripts/seed.ts",
+    "db:migrate:staging": "wrangler d1 migrations apply DB --remote --env staging --config wrangler.jsonc",
+    "db:seed:staging": "node scripts/seed.ts --staging",
+    "deploy:staging": "VITE_STAGING=1 CLOUDFLARE_ENV=staging pnpm build && wrangler deploy"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",

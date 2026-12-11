@@ -109,6 +109,21 @@ scripts/seed.ts             Catálogo de ejemplo → base D1 local
 - **Producción, la primera vez:** `pnpm wrangler d1 create wayfare`, pegar el id que devuelve en `wrangler.jsonc` y `pnpm wrangler d1 migrations apply DB --remote`. Nunca correr `db:seed` contra producción.
 - **Acceso al panel (Cloudflare Access):** en Zero Trust → Access → Applications, crear una aplicación *Self-hosted* para `<dominio>/admin` con una política que permita los emails del personal de la agencia. Copiar el *Application Audience (AUD) tag* y el dominio del equipo (`<equipo>.cloudflareaccess.com`) a `ACCESS_AUD` y `ACCESS_TEAM_DOMAIN` en `wrangler.jsonc`. El servidor verifica el token de Access en cada pedido del panel (cabecera, o la cookie `CF_Authorization` en las llamadas a server functions) y exige que las escrituras salgan del propio sitio. Sin esas variables, el panel solo abre con `pnpm dev`; un build de producción lo rechaza.
 
+## Staging
+
+`wayfare-staging` es un Worker aparte con su propia base D1 (`env.staging` en `wrangler.jsonc`), con el catálogo de ejemplo, para probar Access y Mercado Pago (credenciales de prueba) antes de producción. Sus páginas piden no ser indexadas.
+
+```bash
+pnpm deploy:staging       # build de staging + deploy a https://wayfare-staging.<subdominio>.workers.dev
+pnpm db:migrate:staging   # migraciones en la base de staging
+pnpm db:seed:staging      # catálogo de ejemplo en la base de staging (borra lo que haya de la agencia)
+```
+
+Los comandos de base de datos nombran `--config wrangler.jsonc --env staging`: después de un build, wrangler sigue la configuración de ese build, y así nunca apuntan a producción por accidente. `db:seed` no tiene opción para producción.
+
+- **Access:** aplicación *Self-hosted* para el dominio de staging con ruta `admin`; su AUD y el dominio del equipo van en `env.staging.vars`.
+- **Mercado Pago:** credenciales de prueba como secretos de staging (`pnpm wrangler secret put MP_ACCESS_TOKEN --env staging --config wrangler.jsonc`, y lo mismo con `MP_WEBHOOK_SECRET`), y el webhook del modo de prueba apuntando a `https://<staging>/api/pagos/mercadopago`.
+
 ## Pendiente
 
 - Emails de reserva (recibida, confirmada, cancelada): falta elegir proveedor; hoy el personal avisa desde `/admin/reservas` por WhatsApp o email.

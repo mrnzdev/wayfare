@@ -19,5 +19,26 @@
   "vars": {
     "ACCESS_TEAM_DOMAIN": "",
     "ACCESS_AUD": ""
+  },
+  "env": {
+    // Staging: its own Worker and its own database, for testing with sample data, Access and Mercado
+    // Pago test credentials. Deploy with `pnpm deploy:staging`. Bindings and vars aren't inherited
+    // from the top level, so they're all repeated here.
+    "staging": {
+      "name": "wayfare-staging",
+      "workers_dev": true,
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "wayfare-staging",
+          "database_id": "5fda01d3-305d-4ba2-9347-f942eb634029",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "vars": {
+        "ACCESS_TEAM_DOMAIN": "",
+        "ACCESS_AUD": ""
+      }
+    }
   }
 }

@@ -1,5 +1,6 @@
-// Fills the local D1 database with the sample catalog: `pnpm db:seed` (after `pnpm db:migrate`).
-// Local only: production gets each agency's real tours through the admin.
+// Fills a D1 database with the sample catalog (after its migrations): `pnpm db:seed` for the local
+// one, `pnpm db:seed:staging` for staging. Never production: it gets each agency's real tours
+// through the admin, so there's no flag for it.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { AGENCY } from "../src/data/agency.ts";
@@ -27,6 +28,17 @@ mkdirSync(".wrangler", { recursive: true });
 writeFileSync(".wrangler/seed.sql", sql);
 execFileSync(
 	"pnpm",
-	["wrangler", "d1", "execute", "DB", "--local", "--file", ".wrangler/seed.sql"],
+	[
+		"wrangler",
+		"d1",
+		"execute",
+		"DB",
+		// An explicit config: after a build, wrangler otherwise follows that build's environment.
+		"--config",
+		"wrangler.jsonc",
+		...(process.argv.includes("--staging") ? ["--remote", "--env", "staging"] : ["--local"]),
+		"--file",
+		".wrangler/seed.sql",
+	],
 	{ stdio: "inherit" },
 );

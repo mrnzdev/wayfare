@@ -43,6 +43,10 @@ export const Route = createRootRoute({
 				name: "description",
 				content: AGENCY.home.lead,
 			},
+			// Staging builds (pnpm deploy:staging) keep test copies of the site out of search engines.
+			...(import.meta.env.VITE_STAGING
+				? [{ name: "robots", content: "noindex, nofollow" }]
+				: []),
 			// Browser UI color (phones). One tag: the theme script sets it to the active theme.
 			{ name: "theme-color", content: THEME_COLOR.light },
 		],
