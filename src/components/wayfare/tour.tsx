@@ -120,7 +120,8 @@ export type TourCardProps = {
 };
 
 function Rating({ rating, reviews }: { rating?: string; reviews?: number }) {
-	if (!rating) return null;
+	// A score only means something once someone has rated the tour.
+	if (!rating || !reviews) return null;
 	return (
 		<span
 			className="inline-flex shrink-0 items-center gap-1 text-small font-semibold tabular-nums"

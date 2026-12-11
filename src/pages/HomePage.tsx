@@ -40,20 +40,25 @@ import {
 } from "#/lib/search";
 
 const HOME = AGENCY.home;
-const RATING = {
+const RATING = HOME.rating && {
 	score: decimal(HOME.rating.score),
-	count: formatNumber(HOME.rating.count),
+	// "1.248 opiniones en Google": where they come from, when the agency says.
+	text: `${formatNumber(HOME.rating.count)} opiniones${HOME.rating.source ? ` en ${HOME.rating.source}` : ""}`,
 };
 
 // The rating leads the trust row; the rest is the agency's own copy.
 const TRUST = [
-	{
-		icon: "star",
-		title: `${RATING.score} de 5`,
-		text: `${RATING.count} opiniones verificadas`,
-	},
+	...(RATING
+		? [
+				{
+					icon: "star" as const,
+					title: `${RATING.score} de 5`,
+					text: RATING.text,
+				},
+			]
+		: []),
 	...HOME.trust,
-] as const;
+];
 
 const HERO = PHOTOS[HOME.heroPhoto][0];
 
@@ -269,12 +274,14 @@ export default function HomePage() {
 				<Section aria-labelledby="rev-h">
 					<div className="mb-6 flex flex-col gap-2 md:mb-8">
 						<H2 id="rev-h">Lo que cuentan</H2>
-						<p className="flex items-baseline gap-2">
-							<b className="font-display text-h1">{RATING.score}</b>
-							<span className="text-muted-foreground">
-								de 5 · {RATING.count} opiniones verificadas
-							</span>
-						</p>
+						{RATING ? (
+							<p className="flex items-baseline gap-2">
+								<b className="font-display text-h1">{RATING.score}</b>
+								<span className="text-muted-foreground">
+									de 5 · {RATING.text}
+								</span>
+							</p>
+						) : null}
 					</div>
 					{/* Holds no links, so the rail itself takes focus for keyboard scrolling on phones. */}
 					<Rail label="Opiniones" focusable>

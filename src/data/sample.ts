@@ -50,7 +50,6 @@ const RAW: Raw[] = [
 		reviews: 128,
 		tone: "brand",
 		types: ["vino", "ciudad"],
-		badge: "new",
 		months: SUMMER,
 		spots: 3,
 	},

@@ -65,8 +65,11 @@ type Home = {
 	heroTour: string;
 	/** Eyebrow over "Próximas salidas". */
 	season: string;
-	/** Overall rating (shown in the trust row and over the reviews). */
-	rating: { score: number; count: number };
+	/**
+	 * The agency's overall rating, as published where it's collected (Google, TripAdvisor…), shown in
+	 * the trust row and over the reviews. Leave it out until there is one: nothing is shown.
+	 */
+	rating?: { score: number; count: number; source?: string };
 	trust: { icon: "users" | "shield" | "globe"; title: string; text: string }[];
 	steps: { title: string; text: string }[];
 	reviews: {
@@ -147,7 +150,7 @@ export const AGENCY: Agency = {
 		heroPhoto: "hero",
 		heroTour: "colonia",
 		season: "Temporada de verano",
-		rating: { score: 4.9, count: 1248 },
+		rating: { score: 4.9, count: 1248, source: "Google" },
 		trust: [
 			{
 				icon: "users",
