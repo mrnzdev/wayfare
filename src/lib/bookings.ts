@@ -10,12 +10,13 @@ export type BookingStatus = "held" | "received" | "confirmed" | "cancelled";
 /** Seats left at or under this count show as "Últimos lugares". */
 export const FEW_SPOTS = 4;
 
-// A booking holds seats while it's received or confirmed, or held and not yet expired. `now` is the
-// ordinal of the current time (ISO) in the statement using it; `except` leaves one booking out.
+// A booking holds seats for good once paid (confirmed); while it's being filled in (held) or
+// waiting for payment (received), only until its hold_until. `now` is the ordinal of the current
+// time (ISO) in the statement using it; `except` leaves one booking out.
 const booked = (now: string, except = "") => `coalesce((
 	SELECT sum(b.adults + b.children) FROM bookings b
 	WHERE b.agency_id = d.agency_id AND b.departure_id = d.id${except}
-	AND (b.status IN ('received', 'confirmed') OR (b.status = 'held' AND b.hold_until > ${now}))
+	AND (b.status = 'confirmed' OR (b.status IN ('held', 'received') AND b.hold_until > ${now}))
 ), 0)`;
 
 /** Departures with the seats they've taken. ?1 agency, ?2 tour ('' = all), ?3 from date ('' = any), ?4 now. */
@@ -41,13 +42,15 @@ export const HOLD_SQL = `INSERT INTO bookings
 		AND d.capacity - ${booked("?8")} >= ?5 + ?6`;
 
 /**
- * Send a held booking with the travellers' details. If its hold ran out it still goes through when
- * the seats are free (counting every other booking), in the same single statement.
- * ?1 agency, ?2 id, ?3 contact, ?4 payment, ?5 now, ?6 today.
+ * Send a held booking with the travellers' details (or, with ?3 NULL, give a booking waiting for
+ * payment another go): it waits for payment, with a fresh hold (?4) to pay in. If its hold ran out
+ * it still goes through when the seats are free (counting every other booking), in the same single
+ * statement.
+ * ?1 agency, ?2 id, ?3 contact (NULL: keep), ?4 pay until, ?5 now, ?6 today.
  */
-export const SUBMIT_SQL = `UPDATE bookings SET status = 'received', contact = ?3, payment = ?4,
-	hold_until = NULL, updated_at = ?5
-	WHERE agency_id = ?1 AND id = ?2 AND status = 'held' AND (hold_until > ?5 OR EXISTS (
+export const SUBMIT_SQL = `UPDATE bookings SET status = 'received', contact = coalesce(?3, contact),
+	hold_until = ?4, updated_at = ?5
+	WHERE agency_id = ?1 AND id = ?2 AND status IN ('held', 'received') AND (hold_until > ?5 OR EXISTS (
 		SELECT 1 FROM departures d WHERE d.agency_id = ?1 AND d.id = bookings.departure_id
 			AND d.status != 'soldout' AND d.date >= ?6
 			AND d.capacity - ${booked("?5", " AND b.id != bookings.id")} >= bookings.adults + bookings.children
@@ -119,8 +122,6 @@ export function checkHold(raw: unknown): HoldInput | null {
 }
 
 export const DOC_TYPES = ["ci", "dni", "rg", "pas"] as const;
-export const PAY_METHODS = ["card", "mercadopago", "transfer", "cash"] as const;
-
 export type Traveller = { name: string; docType: string; doc: string };
 export type Contact = {
 	name: string;
@@ -130,19 +131,14 @@ export type Contact = {
 	doc: string;
 	companions: Traveller[];
 };
-export type Payment = {
-	method: (typeof PAY_METHODS)[number];
-	installments: number;
-};
+/** How it was paid, as Mercado Pago reports it (payment_type_id: credit_card, ticket…). */
+export type Payment = { method: string; installments: number };
 
-/** What the checkout sends. `people` is the booking's group, `maxInstallments` the agency's policy. */
+/** What the checkout sends (how to pay is chosen at Mercado Pago). `people` is the booking's group. */
 export function checkContact(
 	raw: unknown,
 	people: number,
-	maxInstallments: number,
-):
-	| { ok: true; contact: Contact; payment: Payment }
-	| { ok: false; errors: Errors } {
+): { ok: true; contact: Contact } | { ok: false; errors: Errors } {
 	const errors: Errors = {};
 	const o = (raw && typeof raw === "object" ? raw : {}) as Record<
 		string,
@@ -173,14 +169,6 @@ export function checkContact(
 				doc: str(x.doc, 30),
 			};
 		});
-	const method = PAY_METHODS.includes(o.method as never)
-		? (o.method as Payment["method"])
-		: "card";
-	const n = Number(o.installments ?? 1);
-	const installments =
-		method === "card" && Number.isInteger(n) && n >= 1 && n <= maxInstallments
-			? n
-			: 1;
 	if (o.terms !== true)
 		errors.terms = "Necesitamos que aceptes las condiciones para reservar.";
 	if (Object.keys(errors).length) return { ok: false, errors };
@@ -194,6 +182,5 @@ export function checkContact(
 			doc: str(o.doc, 30),
 			companions,
 		},
-		payment: { method, installments },
 	};
 }

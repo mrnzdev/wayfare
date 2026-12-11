@@ -22,19 +22,22 @@ const STATUS: Record<
 	Exclude<BookingStatus, "held">,
 	{ label: string; tone: "outline" | "lagoon" | "destructive" }
 > = {
-	received: { label: "Por confirmar", tone: "outline" },
-	confirmed: { label: "Confirmada", tone: "lagoon" },
+	received: { label: "Esperando pago", tone: "outline" },
+	confirmed: { label: "Pagada", tone: "lagoon" },
 	cancelled: { label: "Cancelada", tone: "destructive" },
 };
-const PAY = {
-	card: "Tarjeta",
-	mercadopago: "Mercado Pago",
-	transfer: "Transferencia",
-	cash: "Abitab / Redpagos",
+// Mercado Pago's payment types, and "manual" for one staff marked as paid.
+const PAY: Record<string, string> = {
+	credit_card: "Tarjeta de crédito",
+	debit_card: "Tarjeta de débito",
+	prepaid_card: "Tarjeta prepaga",
+	account_money: "Saldo de Mercado Pago",
+	ticket: "Abitab / Redpagos",
+	manual: "Marcada a mano",
 };
 const FILTERS = [
-	{ value: "received", label: "Por confirmar" },
-	{ value: "confirmed", label: "Confirmadas" },
+	{ value: "received", label: "Esperando pago" },
+	{ value: "confirmed", label: "Pagadas" },
 	{ value: "cancelled", label: "Canceladas" },
 	{ value: "all", label: "Todas" },
 ] as const;
@@ -45,7 +48,11 @@ export default function AdminBookingsPage({
 	bookings: AdminBooking[];
 }) {
 	const router = useRouter();
-	const waiting = bookings.filter((b) => b.status === "received").length;
+	// Waiting for payment, and still within its time to pay.
+	const now = new Date().toISOString();
+	const live = (b: AdminBooking) =>
+		b.status === "received" && (b.holdUntil ?? "") > now;
+	const waiting = bookings.filter(live).length;
 	// Open on what needs an answer; everything when nothing does.
 	const [filter, setFilter] = useState<(typeof FILTERS)[number]["value"]>(
 		waiting ? "received" : "all",
@@ -67,7 +74,7 @@ export default function AdminBookingsPage({
 			if (r.ok) {
 				toast(
 					status === "confirmed"
-						? `${b.code} confirmada. Avisale al viajero.`
+						? `${b.code} marcada como pagada.`
 						: `${b.code} cancelada: sus lugares quedaron libres.`,
 				);
 				await router.invalidate();
@@ -86,8 +93,8 @@ export default function AdminBookingsPage({
 				<H1 className="text-h1">Reservas</H1>
 				<Lead>
 					{waiting
-						? `${plural(waiting, "reserva espera", "reservas esperan")} tu respuesta. El sitio les promete una en menos de ${AGENCY.policy.confirmHours} h.`
-						: "Nada esperando respuesta."}
+						? `${plural(waiting, "reserva está", "reservas están")} esperando que el viajero pague.`
+						: "Ninguna está esperando un pago."}
 				</Lead>
 			</div>
 			<ToggleGroup
@@ -180,7 +187,7 @@ export default function AdminBookingsPage({
 											</span>
 											{b.payment ? (
 												<span className="block text-muted-foreground">
-													{PAY[b.payment.method]}
+													{PAY[b.payment.method] ?? b.payment.method}
 													{b.payment.installments > 1
 														? ` · ${b.payment.installments} cuotas`
 														: ""}
@@ -190,7 +197,9 @@ export default function AdminBookingsPage({
 										<td className="px-4 py-3">
 											{b.status !== "held" ? (
 												<Badge variant={STATUS[b.status].tone}>
-													{STATUS[b.status].label}
+													{b.status === "received" && !live(b)
+														? "Pago vencido"
+														: STATUS[b.status].label}
 												</Badge>
 											) : null}
 										</td>
@@ -202,7 +211,7 @@ export default function AdminBookingsPage({
 														disabled={busy === b.id}
 														onClick={() => answer(b, "confirmed")}
 													>
-														Confirmar
+														Marcar pagada
 													</Button>
 												) : null}
 												{b.status !== "cancelled" ? (

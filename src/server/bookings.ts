@@ -20,6 +20,7 @@ import {
 import { type TourContent, type TourDetail, tourDetail } from "#/lib/catalog";
 import type { Errors } from "#/lib/tour-input";
 import { db, loadTours, today } from "./catalog";
+import { paymentLink } from "./payments";
 
 /** Holding and sending come from the site's own pages (not scripted from other sites). */
 const fromSite = createServerOnlyFn(async () => {
@@ -36,10 +37,13 @@ export type Booking = {
 	adults: number;
 	children: number;
 	total: number;
-	/** While held: when the seats go back (ISO). */
+	/** While held or waiting for payment: when the seats go back (ISO). */
 	holdUntil: string | null;
 	contact: Contact | null;
+	/** How it was paid (once paid). */
 	payment: Payment | null;
+	/** A cash coupon (Abitab, Redpagos) waiting to be paid, with its deadline. */
+	coupon: { expires: string } | null;
 };
 
 export type BookingView = {
@@ -65,6 +69,13 @@ const loadBooking = createServerOnlyFn(
 		});
 		const dep = found?.departures.find((d) => d.id === r.departure_id);
 		if (!found || !dep) return null;
+		const coupon = await DB.prepare(
+			`SELECT expires FROM payments WHERE agency_id = ? AND booking_id = ?
+			 AND status IN ('pending', 'in_process') AND expires IS NOT NULL
+			 ORDER BY updated_at DESC LIMIT 1`,
+		)
+			.bind(AGENCY.id, id)
+			.first<{ expires: string }>();
 		return {
 			booking: {
 				id: String(r.id),
@@ -77,6 +88,7 @@ const loadBooking = createServerOnlyFn(
 				holdUntil: r.hold_until ? String(r.hold_until) : null,
 				contact: r.contact ? (JSON.parse(String(r.contact)) as Contact) : null,
 				payment: r.payment ? (JSON.parse(String(r.payment)) as Payment) : null,
+				coupon: coupon ? { expires: coupon.expires } : null,
 			},
 			detail: tourDetail(
 				found.tour,
@@ -172,44 +184,68 @@ export const getBooking = createServerFn()
 		/^[0-9a-f-]{36}$/.test(id) ? loadBooking(id) : null,
 	);
 
-export type SubmitResult =
-	| { ok: true }
+export type PayResult =
+	| { ok: true; payUrl: string }
 	| { ok: false; errors: Errors }
 	| { ok: false; reason: "expired" | "gone" };
 
-/** Send a held booking with the travellers' details and how they'll pay. */
+// A fresh window to pay in: the agency's hold time from now.
+const payUntil = () =>
+	new Date(Date.now() + AGENCY.policy.holdMinutes * 60_000).toISOString();
+
+/**
+ * Wait for payment (sending the details, or with `contact` null trying again) and get where to pay.
+ * Refused when its time ran out and the seats went to someone else.
+ */
+const toPayment = createServerOnlyFn(
+	async (id: string, contact: Contact | null): Promise<PayResult> => {
+		const until = payUntil();
+		const DB = await db();
+		const r = await DB.prepare(SUBMIT_SQL)
+			.bind(
+				AGENCY.id,
+				id,
+				contact ? JSON.stringify(contact) : null,
+				until,
+				new Date().toISOString(),
+				today(),
+			)
+			.run();
+		if (r.meta.changes !== 1) return { ok: false, reason: "expired" };
+		const view = await loadBooking(id);
+		if (!view) return { ok: false, reason: "gone" };
+		// ponytail: no email yet; the agency sees it in /admin/reservas. Send emails here (and on
+		// payment) once a provider is chosen.
+		return { ok: true, payUrl: await paymentLink(view, until) };
+	},
+);
+
+/** Send a held booking with the travellers' details; then they pay. */
 export const submitBooking = createServerFn({ method: "POST" })
 	.validator((raw: unknown) => {
 		const o = (raw ?? {}) as { id?: unknown; form?: unknown };
 		return { id: idOf(o.id), form: o.form };
 	})
-	.handler(async ({ data }): Promise<SubmitResult> => {
+	.handler(async ({ data }): Promise<PayResult> => {
 		await fromSite();
 		const view = await loadBooking(data.id);
 		if (!view) return { ok: false, reason: "gone" };
 		const { booking } = view;
-		// Sent twice (double click, back button): it's already in.
-		if (booking.status !== "held") return { ok: true };
-		const checked = checkContact(
-			data.form,
-			booking.adults + booking.children,
-			AGENCY.policy.installments,
-		);
+		// Sent already (double click, back button): carry on to paying.
+		if (booking.status === "received") return toPayment(data.id, null);
+		if (booking.status !== "held") return { ok: false, reason: "gone" };
+		const checked = checkContact(data.form, booking.adults + booking.children);
 		if (!checked.ok) return checked;
-		const DB = await db();
-		const r = await DB.prepare(SUBMIT_SQL)
-			.bind(
-				AGENCY.id,
-				data.id,
-				JSON.stringify(checked.contact),
-				JSON.stringify(checked.payment),
-				new Date().toISOString(),
-				today(),
-			)
-			.run();
-		// ponytail: no email yet; the agency sees it in /admin/reservas. Send the confirmation email
-		// here once a provider is chosen.
-		return r.meta.changes === 1
-			? { ok: true }
-			: { ok: false, reason: "expired" };
+		return toPayment(data.id, checked.contact);
+	});
+
+/** Pay a booking that's waiting for payment (from its page: the first try failed, or time ran out). */
+export const startPayment = createServerFn({ method: "POST" })
+	.validator((raw: unknown) => idOf((raw as { id?: unknown })?.id))
+	.handler(async ({ data: id }): Promise<PayResult> => {
+		await fromSite();
+		const view = await loadBooking(id);
+		if (view?.booking.status !== "received")
+			return { ok: false, reason: "gone" };
+		return toPayment(id, null);
 	});

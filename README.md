@@ -59,13 +59,15 @@ scripts/seed.ts             Catálogo de ejemplo → base D1 local
 | `/salidas` | Búsqueda con filtros y mapa. El estado vive en la URL (`?tipo=playa&vista=mapa`). Fechas: `?mes=2027-01` o `?desde=2027-01-02&hasta=2027-01-06` (el viaje entero tiene que entrar) |
 | `/tours/$slug` | Detalle del tour; si todas las fechas están agotadas muestra la lista de espera |
 | `/checkout?reserva=…` | Datos y pago de una reserva con lugares guardados; sin reserva redirige a `/salidas` |
-| `/confirmacion?reserva=…` | La reserva enviada (recibida, confirmada o cancelada), con archivo .ics para el calendario |
+| `/confirmacion?reserva=…` | La reserva: falta el pago (con botón para pagar), cupón pendiente, pagada o cancelada; archivo .ics para el calendario |
+| `/api/pagos/mercadopago` | Webhook de Mercado Pago (solo actúa con firma válida) |
+| `/pago-simulado?reserva=…` | Solo en `pnpm dev` sin credenciales: simula el checkout de Mercado Pago |
 | `/mis-viajes` (`?vacio=1` para el estado vacío) | Reservas del viajero |
 | `/creditos` | Autoría y licencia de cada foto |
 | `/sistema` | Sistema de diseño (componentes, colores, tipografía), sin indexar |
 | `/admin` | Panel de la agencia: tours (publicar, ocultar, editar) y sus salidas, detrás de Cloudflare Access |
 | `/admin/tours/$id` | Editar un tour y sus salidas (`nuevo` crea uno) |
-| `/admin/reservas` | Reservas: confirmar o cancelar, y escribirle al viajero por WhatsApp o email |
+| `/admin/reservas` | Reservas: esperando pago, pagadas o canceladas; marcar pagada (pago fuera de Mercado Pago), cancelar, escribirle al viajero |
 | cualquier otra | 404 con búsqueda y tours sugeridos (responde HTTP 404) |
 
 ## Convenciones
@@ -101,6 +103,8 @@ scripts/seed.ts             Catálogo de ejemplo → base D1 local
 
 - **Base de datos:** Cloudflare D1, binding `DB` en `wrangler.jsonc`. Un tour guarda sus datos y el contenido de su página como JSON (siempre se leen y escriben enteros); las salidas son filas propias, porque se editan de a una y las reservas las van a referenciar. Toda fila tiene `agency_id` y toda consulta filtra por él.
 - **Lugares y reservas** (`lib/bookings.ts`): cada salida tiene una capacidad; los lugares que quedan son la capacidad menos las reservas activas, y de ahí salen «Últimos lugares» (4 o menos) y «Agotada». El personal solo marca «garantizada» o cierra una fecha. «Reservar» guarda los lugares (`holdSeats`) con un único `INSERT … SELECT` que solo inserta si siguen libres: D1 escribe de a una, así que dos personas no pueden quedarse con el último lugar. La reserva guardada vence sola a los `policy.holdMinutes` (no hay tarea de limpieza: una reserva vencida simplemente deja de contar). El total lo calcula la base. Las páginas de la reserva usan su id aleatorio (`?reserva=…`); el código corto (`WF-7Q2K`) es solo para decirlo. Una salida con reservas no se puede borrar (clave foránea sin cascada). `bookings.test.ts` corre estas mismas consultas sobre SQLite con las migraciones reales.
+- **Pagos (Mercado Pago, Checkout Pro)** (`lib/payments.ts`, `server/payments.ts`): se paga al reservar, en pesos. «Ir a pagar» crea un link de pago con el total que calculó la base y lo vence cuando vence la reserva. Mientras falta el pago, los lugares quedan guardados `policy.holdMinutes`; un cupón de Abitab o Redpagos los guarda hasta que vence. Un pago aprobado, en pesos y por el total, deja la reserva pagada (confirmada); un reintegro la cancela. El efecto de un pago siempre sale de leerlo en Mercado Pago con el token de la agencia: el webhook solo dice qué pago mirar, y solo se le hace caso con firma válida (`x-signature`). Al volver de Mercado Pago, la página lee ese pago enseguida sin esperar el webhook. Todo es idempotente (Mercado Pago reintenta). `payments.test.ts` corre estas reglas sobre SQLite.
+- **Configurar Mercado Pago:** en Mercado Pago Developers, crear una aplicación (Checkout Pro) con la cuenta de la agencia. Guardar el *Access Token* como secreto (`pnpm wrangler secret put MP_ACCESS_TOKEN`). En *Webhooks*, poner `https://<dominio>/api/pagos/mercadopago`, marcar el evento *Pagos* y guardar la *clave secreta* que muestra (`pnpm wrangler secret put MP_WEBHOOK_SECRET`). Las cuotas sin recargo que promete el sitio (`policy.installments`) se configuran en la cuenta de Mercado Pago (las paga la agencia). Para probar con dinero ficticio: credenciales de prueba (empiezan con `TEST-`, abren el sandbox) en `.dev.vars` (no se sube al repo). Sin credenciales, `pnpm dev` usa `/pago-simulado`, que aplica el pago por el mismo código; un build de producción sin credenciales no deja pagar.
 - **El sitio** carga el catálogo publicado en cada pedido (loader de `__root`, 1 minuto en caché en el navegador) y muestra solo las salidas desde hoy. Las páginas lo leen con `useCatalog()`; las funciones de búsqueda reciben los tours como parámetro.
 - **Producción, la primera vez:** `pnpm wrangler d1 create wayfare`, pegar el id que devuelve en `wrangler.jsonc` y `pnpm wrangler d1 migrations apply DB --remote`. Nunca correr `db:seed` contra producción.
 - **Acceso al panel (Cloudflare Access):** en Zero Trust → Access → Applications, crear una aplicación *Self-hosted* para `<dominio>/admin` con una política que permita los emails del personal de la agencia. Copiar el *Application Audience (AUD) tag* y el dominio del equipo (`<equipo>.cloudflareaccess.com`) a `ACCESS_AUD` y `ACCESS_TEAM_DOMAIN` en `wrangler.jsonc`. El servidor verifica el token de Access en cada pedido del panel (cabecera, o la cookie `CF_Authorization` en las llamadas a server functions) y exige que las escrituras salgan del propio sitio. Sin esas variables, el panel solo abre con `pnpm dev`; un build de producción lo rechaza.
@@ -108,7 +112,8 @@ scripts/seed.ts             Catálogo de ejemplo → base D1 local
 ## Pendiente
 
 - Emails de reserva (recibida, confirmada, cancelada): falta elegir proveedor; hoy el personal avisa desde `/admin/reservas` por WhatsApp o email.
-- Pagos con Mercado Pago (hoy se guarda cómo quiere pagar, sin cobrar).
+- Reintegros: hoy se hacen en Mercado Pago a mano (cuando llega el aviso, la reserva queda cancelada). Si un pago se aprueba después de que venció la reserva y ya no había lugar, la salida queda con más reservas que capacidad: se ve en el panel.
+- Varias agencias: cada una con su cuenta de Mercado Pago (OAuth de Mercado Pago en lugar de un token por variable).
 - «Mis viajes» todavía muestra reservas de ejemplo: falta que el viajero entre (enlace por email) para ver las suyas.
 - Si aparecen bots guardando lugares, Turnstile en `holdSeats`.
 - En el panel: recorrido (paradas del mapa), itinerario y opiniones; borrar tours; varias agencias (hoy `AGENCY` está en código y la base ya separa por `agency_id`).

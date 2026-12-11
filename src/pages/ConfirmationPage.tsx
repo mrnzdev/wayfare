@@ -1,12 +1,15 @@
+import { useRouter } from "@tanstack/react-router";
 import {
+	ArrowRight,
 	CalendarPlus,
 	Check,
-	Clock,
 	CreditCard,
 	Info,
 	MapPin,
 	MessageCircle,
 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import {
 	Aside,
 	H1,
@@ -19,7 +22,9 @@ import {
 } from "#/components/page";
 import { Page } from "#/components/site";
 import { Alert, AlertDescription, AlertTitle } from "#/components/ui/alert";
+import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
+import { Spinner } from "#/components/ui/spinner";
 import {
 	ButtonLink,
 	cap,
@@ -33,17 +38,95 @@ import {
 	WhatsAppButton,
 } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
-import type { BookingView } from "#/server/bookings";
+import { type BookingView, startPayment } from "#/server/bookings";
 
-/** /confirmacion?reserva=<id>: the booking's private id, nothing personal in the URL. */
-export type ConfirmationSearch = { reserva: string };
+/**
+ * /confirmacion?reserva=<id>: the booking's private id, nothing personal in the URL. Mercado Pago
+ * comes back with its payment's id (?payment_id=…), which the page reads to update right away.
+ */
+export type ConfirmationSearch = { reserva: string; payment_id?: string };
 
-// The ticket's badge for each answer the agency can give.
+// The ticket's badge for each state of the booking.
 const STATUS = {
-	received: { label: "Por confirmar", tone: "outline" },
-	confirmed: { label: "Confirmada", tone: "lagoon" },
+	received: { label: "Falta el pago", tone: "outline" },
+	confirmed: { label: "Pagada", tone: "lagoon" },
 	cancelled: { label: "Cancelada", tone: "destructive" },
 } as const;
+
+/** "Pagar $ 1.040": to Mercado Pago again (refused if the time ran out and the seats are gone). */
+function PayNow({
+	id,
+	total,
+	tourId,
+}: {
+	id: string;
+	total: number;
+	tourId: string;
+}) {
+	const [busy, setBusy] = useState(false);
+	const [gone, setGone] = useState(false);
+	async function pay() {
+		setBusy(true);
+		const r = await startPayment({ data: { id } }).catch((e: Error) => {
+			toast.error(
+				e.message || "No pudimos abrir Mercado Pago. Probá de nuevo.",
+			);
+			return null;
+		});
+		setBusy(false);
+		if (r?.ok) window.location.assign(r.payUrl);
+		else if (r) setGone(true);
+	}
+	if (gone)
+		return (
+			<p role="alert" className="font-semibold text-brand-text">
+				Esos lugares ya no están libres.{" "}
+				<a
+					className="underline underline-offset-3"
+					href={`/tours/${tourId}#reservar`}
+				>
+					Elegí otra fecha
+				</a>
+				.
+			</p>
+		);
+	return (
+		<Button
+			size="lg"
+			onClick={pay}
+			aria-busy={busy || undefined}
+			aria-disabled={busy || undefined}
+		>
+			{busy ? <Spinner data-icon="inline-start" /> : null}
+			Pagar {formatMoney(total)}
+			{busy ? null : <ArrowRight data-icon="inline-end" />}
+		</Button>
+	);
+}
+
+/** Back from Mercado Pago before its notice arrived: look again every few seconds, for a minute. */
+function useRecheck(active: boolean) {
+	const router = useRouter();
+	useEffect(() => {
+		if (!active) return;
+		let n = 0;
+		const t = setInterval(() => {
+			if (++n > 15) clearInterval(t);
+			else router.invalidate();
+		}, 4000);
+		return () => clearInterval(t);
+	}, [active, router]);
+}
+
+// How Mercado Pago says it was paid, in words.
+const PAID_WITH: Record<string, string> = {
+	credit_card: "Con tarjeta de crédito",
+	debit_card: "Con tarjeta de débito",
+	prepaid_card: "Con tarjeta prepaga",
+	account_money: "Con saldo de Mercado Pago",
+	ticket: "En efectivo (Abitab / Redpagos)",
+	manual: "Directamente con la agencia",
+};
 
 // Three-letter codes for the ticket, like an airport code.
 const CODES: Record<string, string> = {
@@ -90,14 +173,31 @@ function icsHref(p: {
 	return `data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}`;
 }
 
-export default function ConfirmationPage({ view }: { view: BookingView }) {
+export default function ConfirmationPage({
+	view,
+	returning,
+}: {
+	view: BookingView;
+	/** Just back from Mercado Pago. */
+	returning: boolean;
+}) {
 	const { detail, departure: dep, booking } = view;
+	// Waiting for payment, and whether its time to pay is still on (decided in the browser after it
+	// mounts, so the server's clock can't disagree with the first render).
+	const [now, setNow] = useState<number | null>(null);
+	useEffect(() => setNow(Date.now()), []);
+	const waiting = booking.status === "received";
+	const expired =
+		waiting &&
+		now !== null &&
+		new Date(booking.holdUntil ?? 0).getTime() <= now;
+	const checking = waiting && returning && !booking.coupon;
+	useRecheck(checking);
 	const t = detail.tour;
 	const { total, code } = booking;
 	const status =
 		STATUS[booking.status === "held" ? "received" : booking.status];
 	const firstName = booking.contact?.name.split(/\s+/)[0];
-	const email = booking.contact?.email;
 	const pay = booking.payment;
 	const travellers = [
 		plural(booking.adults, "adulto", "adultos"),
@@ -110,37 +210,16 @@ export default function ConfirmationPage({ view }: { view: BookingView }) {
 	const deadline = formatDate(
 		dateToIso(new Date(y, m - 1, d - AGENCY.policy.freeUntilDays)),
 	);
-	const payStep =
-		pay?.method === "card" && pay.installments > 1
-			? {
-					title: "Pagá la primera cuota",
-					text: `Elegiste ${pay.installments} cuotas de ${formatMoney(total / pay.installments)} con tarjeta. El primer cobro se hace cuando confirmamos la salida.`,
-				}
-			: pay?.method === "cash"
-				? {
-						title: "Pagá en Abitab o Redpagos",
-						text: "Te mandamos el código de pago por email. Tenés 48 h para pagar o el lugar se libera.",
-					}
-				: pay?.method === "transfer"
-					? {
-							title: "Hacé la transferencia",
-							text: "Te mandamos los datos de la cuenta por email. Confirmamos en 24 h hábiles.",
-						}
-					: {
-							title: "El pago",
-							text: `Total ${formatMoney(total)}. El cobro se hace cuando confirmamos la salida.`,
-						};
 	const steps = [
-		{
-			icon: <Clock className="size-6" />,
-			title: `Te confirmamos en menos de ${AGENCY.policy.confirmHours} h`,
-			text: `Por email y WhatsApp. Si tenés dudas, mencioná tu código ${code}.`,
-		},
-		{
-			icon: <CreditCard className="size-6" />,
-			title: payStep.title,
-			text: payStep.text,
-		},
+		...(pay
+			? [
+					{
+						icon: <CreditCard className="size-6" />,
+						title: `Pagaste ${formatMoney(total)}`,
+						text: `${PAID_WITH[pay.method] ?? "Con Mercado Pago"}${pay.installments > 1 ? `, en ${pay.installments} cuotas` : ""}. Si tenés dudas, mencioná tu código ${code}.`,
+					},
+				]
+			: []),
 		{
 			icon: <MessageCircle className="size-6" />,
 			title: "48 h antes te escribimos",
@@ -178,7 +257,7 @@ export default function ConfirmationPage({ view }: { view: BookingView }) {
 										resolvemos.
 									</Lead>
 								</>
-							) : (
+							) : booking.status === "confirmed" ? (
 								<>
 									<IconTile ok>
 										<Check className="size-6" strokeWidth={2.6} />
@@ -187,16 +266,39 @@ export default function ConfirmationPage({ view }: { view: BookingView }) {
 										¡Listo{firstName ? `, ${firstName}` : ""}! Nos vemos en{" "}
 										{t.place}.
 									</H1>
-									{booking.status === "confirmed" ? (
-										<Lead>Tu reserva está confirmada.</Lead>
-									) : (
-										// Received, not confirmed: the agency confirms within policy.confirmHours.
-										<Lead>
-											Recibimos tu reserva y te guardamos los lugares. Te la
-											confirmamos en menos de {AGENCY.policy.confirmHours} h
-											{email ? ` a ${email}` : " por email"} y por WhatsApp.
-										</Lead>
-									)}
+									<Lead>Tu reserva está paga y confirmada.</Lead>
+								</>
+							) : checking ? (
+								<>
+									<H1>Estamos confirmando tu pago…</H1>
+									<Lead>
+										Mercado Pago nos avisa en unos segundos. No hace falta que
+										hagas nada: esta página se actualiza sola.
+									</Lead>
+								</>
+							) : booking.coupon ? (
+								<>
+									<H1>Falta pagar el cupón</H1>
+									<Lead>
+										Pagalo en Abitab o Redpagos antes del{" "}
+										{formatDate(booking.coupon.expires.slice(0, 10))}. Hasta
+										entonces tus lugares quedan guardados; cuando se acredite,
+										la reserva queda confirmada.
+									</Lead>
+								</>
+							) : (
+								<>
+									<H1>
+										{expired
+											? "Se terminó el tiempo para pagar"
+											: "Falta el pago para confirmar tu reserva"}
+									</H1>
+									<Lead>
+										{expired
+											? "Si los lugares siguen libres, podés pagar igual y queda confirmada."
+											: `Te guardamos los lugares mientras pagás (${AGENCY.policy.holdMinutes} minutos desde que enviaste tus datos).`}
+									</Lead>
+									<PayNow id={booking.id} total={total} tourId={t.id} />
 								</>
 							)}
 						</div>
@@ -242,25 +344,27 @@ export default function ConfirmationPage({ view }: { view: BookingView }) {
 								</ButtonLink>
 							</div>
 						</Stack>
-						<section aria-labelledby="next-h" className="flex flex-col gap-6">
-							<H3 id="next-h">Próximos pasos</H3>
-							<ol>
-								{steps.map((x) => (
-									<li
-										key={x.title}
-										className="grid grid-cols-[48px_1fr] items-start gap-4 border-t py-4 last:border-b"
-									>
-										<IconTile>{x.icon}</IconTile>
-										<div>
-											<strong className="mt-3 block font-semibold">
-												{x.title}
-											</strong>
-											<p className="mt-1 text-muted-foreground">{x.text}</p>
-										</div>
-									</li>
-								))}
-							</ol>
-						</section>
+						{booking.status === "confirmed" ? (
+							<section aria-labelledby="next-h" className="flex flex-col gap-6">
+								<H3 id="next-h">Próximos pasos</H3>
+								<ol>
+									{steps.map((x) => (
+										<li
+											key={x.title}
+											className="grid grid-cols-[48px_1fr] items-start gap-4 border-t py-4 last:border-b"
+										>
+											<IconTile>{x.icon}</IconTile>
+											<div>
+												<strong className="mt-3 block font-semibold">
+													{x.title}
+												</strong>
+												<p className="mt-1 text-muted-foreground">{x.text}</p>
+											</div>
+										</li>
+									))}
+								</ol>
+							</section>
+						) : null}
 					</Stack>
 					<Aside aria-label="Antes de viajar">
 						<Card className="gap-4 px-6">

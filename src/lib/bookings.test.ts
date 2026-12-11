@@ -110,10 +110,14 @@ test("the total is worked out by the database: adults at the date's price, child
 test("sending: a live hold goes through; an expired one only while its seats are still free", () => {
 	const { db, hold } = fresh();
 	const send = (id: string) =>
-		db.prepare(SUBMIT_SQL).run(A, id, "{}", "{}", NOW, TODAY).changes;
+		db.prepare(SUBMIT_SQL).run(A, id, "{}", LATER, NOW, TODAY).changes;
 	hold("d10", 4); // b1, live
 	assert.equal(send("b1"), 1);
-	assert.equal(send("b1"), 0, "only once");
+	assert.equal(
+		send("b1"),
+		1,
+		"again: a new time to pay, while the seats are still its own",
+	);
 	hold("d10", 3, 0, BEFORE); // b2, expired, seats still free
 	assert.equal(send("b2"), 1);
 	hold("d10", 3, 0, BEFORE); // b3, expired…
@@ -165,21 +169,18 @@ test("booking codes: WF- and 4 characters people can read out", () => {
 		assert.match(bookingCode(), /^WF-[A-HJ-NP-Z2-9]{4}$/);
 });
 
-test("checkout input: required details, terms, and payment within the agency's policy", () => {
+test("checkout input: required details and the terms (payment is chosen at Mercado Pago)", () => {
 	const ok = checkContact(
 		{
 			name: " Ana Pérez ",
 			email: "ana@example.com",
 			terms: true,
-			method: "card",
-			installments: 6,
 			companions: [
 				{ name: "Luis", docType: "pas", doc: "X1" },
 				{ name: "extra" },
 			],
 		},
 		2,
-		6,
 	);
 	assert.ok(ok.ok);
 	assert.equal(ok.contact.name, "Ana Pérez");
@@ -188,23 +189,8 @@ test("checkout input: required details, terms, and payment within the agency's p
 		1,
 		"one companion for a group of 2",
 	);
-	assert.equal(ok.payment.installments, 6);
-	const capped = checkContact(
-		{
-			name: "Ana",
-			email: "a@b.co",
-			terms: true,
-			method: "card",
-			installments: 12,
-		},
-		1,
-		6,
-	);
-	assert.ok(
-		capped.ok && capped.payment.installments === 1,
-		"over the policy: one payment",
-	);
-	const bad = checkContact({ name: "A", email: "nope" }, 1, 6);
+	assert.equal(ok.contact.companions[0].docType, "pas");
+	const bad = checkContact({ name: "A", email: "nope" }, 1);
 	assert.ok(!bad.ok);
 	assert.deepEqual(Object.keys(bad.errors).sort(), ["email", "name", "terms"]);
 });

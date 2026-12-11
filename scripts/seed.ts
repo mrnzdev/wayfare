@@ -9,6 +9,7 @@ const q = (v: unknown) =>
 	v === undefined || v === null ? "NULL" : `'${String(v).replaceAll("'", "''")}'`;
 
 const sql = [
+	`DELETE FROM payments WHERE agency_id = ${q(AGENCY.id)};`,
 	`DELETE FROM bookings WHERE agency_id = ${q(AGENCY.id)};`,
 	`DELETE FROM departures WHERE agency_id = ${q(AGENCY.id)};`,
 	`DELETE FROM tours WHERE agency_id = ${q(AGENCY.id)};`,

@@ -42,7 +42,6 @@ import {
 	formatDate,
 	formatMoney,
 	OrderSummary,
-	PaymentOptions,
 	plural,
 	waHref,
 } from "#/components/wayfare";
@@ -220,8 +219,6 @@ export default function CheckoutPage({ view }: { view: BookingView }) {
 		.filter(Boolean)
 		.join(", ");
 	const companions = adults + children - 1;
-	const [pay, setPay] = useState("card");
-	const [installments, setInstallments] = useState(String(detail.installments));
 	const [terms, setTerms] = useState(false);
 	const [errors, setErrors] = useState<{
 		name?: string;
@@ -230,16 +227,6 @@ export default function CheckoutPage({ view }: { view: BookingView }) {
 	}>({});
 	const [busy, setBusy] = useState(false);
 	const dates = `${formatDate(dep.date)}${dep.endDate ? ` – ${formatDate(dep.endDate)}` : ""}`;
-	// One payment, 3, and the agency's interest-free maximum (all interest-free by policy).
-	const installmentItems = [...new Set([1, 3, detail.installments])]
-		.filter((n) => n <= detail.installments)
-		.map((n) => ({
-			value: String(n),
-			label:
-				n === 1
-					? `1 pago de ${formatMoney(total)}`
-					: `${n} cuotas sin recargo de ${formatMoney(total / n)}`,
-		}));
 
 	async function submit(e: React.FormEvent<HTMLFormElement>) {
 		e.preventDefault();
@@ -266,8 +253,6 @@ export default function CheckoutPage({ view }: { view: BookingView }) {
 				docType: g(`doctype${i + 2}`),
 				doc: g(`doc${i + 2}`),
 			})),
-			method: pay,
-			installments: Number(installments),
 			terms,
 		};
 		const r = await submitBooking({ data: { id: booking.id, form } }).catch(
@@ -281,7 +266,8 @@ export default function CheckoutPage({ view }: { view: BookingView }) {
 		setBusy(false);
 		if (!r) return;
 		if (r.ok) {
-			navigate({ to: "/confirmacion", search: { reserva: booking.id } });
+			// To Mercado Pago (or, in local dev, the simulated checkout); it brings them back to the booking.
+			window.location.assign(r.payUrl);
 			return;
 		}
 		if ("errors" in r) showErrors(r.errors);
@@ -451,45 +437,14 @@ export default function CheckoutPage({ view }: { view: BookingView }) {
 									</FieldGroup>
 								</section>
 							))}
-							<section aria-labelledby="pay-h" className="flex flex-col gap-6">
+							<section aria-labelledby="pay-h" className="flex flex-col gap-3">
 								<H3 id="pay-h">Pago</H3>
-								<PaymentOptions
-									value={pay}
-									onChange={setPay}
-									details={{
-										card: (
-											<Field>
-												<FieldLabel id={`${id}-cuotas`}>Cuotas</FieldLabel>
-												<Select
-													items={installmentItems}
-													value={installments}
-													onValueChange={(v) =>
-														v && setInstallments(v as string)
-													}
-												>
-													<SelectTrigger
-														aria-labelledby={`${id}-cuotas`}
-														className="w-full"
-													>
-														<SelectValue />
-													</SelectTrigger>
-													<SelectContent>
-														{installmentItems.map((x) => (
-															<SelectItem key={x.value} value={x.value}>
-																{x.label}
-															</SelectItem>
-														))}
-													</SelectContent>
-												</Select>
-											</Field>
-										),
-										transfer: (
-											<p className="text-small text-muted-foreground">
-												Te mandamos los datos de la cuenta por email.
-											</p>
-										),
-									}}
-								/>
+								<p className="text-muted-foreground">
+									Pagás {formatMoney(total)} en Mercado Pago: tarjeta hasta{" "}
+									{detail.installments} cuotas sin recargo, saldo de Mercado
+									Pago o efectivo en Abitab y Redpagos. La reserva queda
+									confirmada cuando se acredita el pago.
+								</p>
 							</section>
 							<div className="flex flex-col gap-4">
 								<Field orientation="horizontal" data-invalid={!!errors.terms}>
@@ -533,11 +488,11 @@ export default function CheckoutPage({ view }: { view: BookingView }) {
 									aria-disabled={busy || undefined}
 								>
 									{busy ? <Spinner data-icon="inline-start" /> : null}
-									Enviar reserva
+									Ir a pagar {formatMoney(total)}
 									{busy ? null : <ArrowRight data-icon="inline-end" />}
 								</Button>
 								<p className="text-center text-small text-muted-foreground">
-									No se cobra nada hasta que confirmemos la salida.{" "}
+									Te llevamos a Mercado Pago para pagar.{" "}
 									<a
 										className="rounded-sm font-semibold text-foreground underline decoration-line-strong underline-offset-3"
 										href={waHref(

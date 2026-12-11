@@ -276,6 +276,8 @@ export type AdminBooking = {
 	total: number;
 	contact: Contact | null;
 	payment: Payment | null;
+	/** Waiting for payment: until when (past = the time to pay ran out, the seats are free again). */
+	holdUntil: string | null;
 	createdAt: string;
 };
 
@@ -308,6 +310,7 @@ export const adminBookings = createServerFn().handler(
 			total: Number(r.total),
 			contact: r.contact ? (JSON.parse(String(r.contact)) as Contact) : null,
 			payment: r.payment ? (JSON.parse(String(r.payment)) as Payment) : null,
+			holdUntil: r.hold_until ? String(r.hold_until) : null,
 			createdAt: String(r.created_at),
 		}));
 	},
@@ -319,7 +322,10 @@ const FROM: Record<"confirmed" | "cancelled", BookingStatus[]> = {
 	cancelled: ["received", "confirmed"],
 };
 
-/** Confirm or cancel a booking. Cancelling gives its seats back (they're counted from bookings). */
+/**
+ * Mark a booking paid (taken outside Mercado Pago, like cash at the office) or cancel it.
+ * Cancelling gives its seats back (they're counted from bookings); refunds are done in Mercado Pago.
+ */
 export const setBookingStatus = createServerFn({ method: "POST" })
 	.validator((raw: unknown) => {
 		const o = (raw ?? {}) as { id?: unknown; status?: unknown };
@@ -335,7 +341,10 @@ export const setBookingStatus = createServerFn({ method: "POST" })
 		const from = FROM[data.status];
 		const DB = await db();
 		const r = await DB.prepare(
-			`UPDATE bookings SET status = ?1, updated_at = ?2
+			`UPDATE bookings SET status = ?1, updated_at = ?2,
+			 paid_at = CASE WHEN ?1 = 'confirmed' THEN ?2 ELSE paid_at END,
+			 hold_until = CASE WHEN ?1 = 'confirmed' THEN NULL ELSE hold_until END,
+			 payment = CASE WHEN ?1 = 'confirmed' THEN json_object('method', 'manual', 'installments', 1) ELSE payment END
 			 WHERE agency_id = ?3 AND id = ?4 AND status IN (${from.map((_, i) => `?${i + 5}`).join(", ")})`,
 		)
 			.bind(data.status, new Date().toISOString(), AGENCY.id, data.id, ...from)

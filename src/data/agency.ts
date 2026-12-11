@@ -40,13 +40,15 @@ export type Agency = {
 
 /** The agency's rules. Copy that states them is built from these numbers, so it can't contradict itself. */
 export type Policy = {
-	/** Confirms a booking within this many hours. */
-	confirmHours: number;
-	/** Checkout holds the spots this long. */
+	/** Seats stay held this long while travellers fill in their details and pay (cash coupons keep
+	 * them until the coupon expires instead). */
 	holdMinutes: number;
 	/** Cancel or change dates at no cost up to this many days before. */
 	freeUntilDays: number;
-	/** Interest-free card installments, up to. */
+	/**
+	 * Card installments offered, up to (Mercado Pago's limit for the payment). Interest-free only if
+	 * the agency's Mercado Pago account absorbs the interest: set it up there to match this promise.
+	 */
 	installments: number;
 	cancellation: string;
 	weather: string;
@@ -85,7 +87,6 @@ type Home = {
 
 const freeUntilDays = 15;
 const policy: Policy = {
-	confirmHours: 24,
 	holdMinutes: 30,
 	freeUntilDays,
 	installments: 6,
@@ -110,15 +111,7 @@ export const AGENCY: Agency = {
 		hours: "Lun a vie 9 a 18 h · Sáb 10 a 13 h",
 		whatsapp: "+598 99 123 456",
 	},
-	payments: [
-		"Visa",
-		"Mastercard",
-		"OCA",
-		"Mercado Pago",
-		"Abitab",
-		"Redpagos",
-		"Transferencia",
-	],
+	payments: ["Visa", "Mastercard", "OCA", "Mercado Pago", "Abitab", "Redpagos"],
 	social: [
 		{ label: "Instagram", href: "https://instagram.com" },
 		{ label: "Facebook", href: "https://facebook.com" },
@@ -129,7 +122,7 @@ export const AGENCY: Agency = {
 		{ title: "¿Qué pasa si llueve?", content: policy.weather },
 		{
 			title: "¿Puedo pagar en pesos o en cuotas?",
-			content: `Sí: pesos o dólares, hasta ${policy.installments} cuotas sin recargo con tarjeta, Mercado Pago, transferencia o efectivo en Abitab y Redpagos.`,
+			content: `Sí: los precios son en pesos y pagás con Mercado Pago, con tarjeta hasta ${policy.installments} cuotas sin recargo, saldo de Mercado Pago o efectivo en Abitab y Redpagos.`,
 		},
 		{
 			title: "¿Cuál es la política de cancelación?",
@@ -150,7 +143,7 @@ export const AGENCY: Agency = {
 	home: {
 		eyebrow: "Tours en grupos chicos · Uruguay",
 		title: { text: "Uruguay,", highlight: "sin apuro", end: "." },
-		lead: "Escapadas de uno a cinco días por Colonia, la costa de Rocha, las bodegas y el norte. Guías de acá, grupos de hasta 14 personas y reserva sin pagar por adelantado.",
+		lead: "Escapadas de uno a cinco días por Colonia, la costa de Rocha, las bodegas y el norte. Guías de acá, grupos de hasta 14 personas, y reservás y pagás online en pesos.",
 		heroPhoto: "hero",
 		heroTour: "colonia",
 		season: "Temporada de verano",
@@ -163,8 +156,8 @@ export const AGENCY: Agency = {
 			},
 			{
 				icon: "shield",
-				title: "Reservá sin pagar",
-				text: `Confirmamos en menos de ${policy.confirmHours} h`,
+				title: "Pagás con Mercado Pago",
+				text: `En pesos, hasta ${policy.installments} cuotas sin recargo`,
 			},
 			{
 				icon: "globe",
@@ -178,8 +171,8 @@ export const AGENCY: Agency = {
 				text: "Mirá fechas, lugares disponibles y el precio final por persona. Sin letra chica.",
 			},
 			{
-				title: "Reservá sin pagar",
-				text: `Te guardamos el lugar y confirmamos en menos de ${policy.confirmHours} h. Pagás en pesos, dólares o en cuotas.`,
+				title: "Reservá y pagá",
+				text: `Pagás con Mercado Pago: tarjeta hasta ${policy.installments} cuotas sin recargo, saldo o efectivo en Abitab y Redpagos. Al acreditarse, queda confirmada.`,
 			},
 			{
 				title: "Viajá tranquilo",
@@ -239,11 +232,11 @@ export const pageTitle = (title: string) => `${title} · ${AGENCY.name}`;
 export const TERMS = [
 	{
 		title: "Reserva",
-		text: `Te guardamos los lugares ${policy.holdMinutes} minutos mientras completás tus datos. Después te confirmamos la reserva en menos de ${policy.confirmHours} h por email y WhatsApp.`,
+		text: `Te guardamos los lugares ${policy.holdMinutes} minutos mientras completás tus datos y pagás. Si pagás en efectivo (Abitab o Redpagos), quedan guardados hasta que vence el cupón. La reserva queda confirmada cuando se acredita el pago.`,
 	},
 	{
 		title: "Pago",
-		text: `No se cobra nada hasta que confirmemos la salida. Pagás en pesos o dólares, hasta ${policy.installments} cuotas sin recargo con tarjeta, Mercado Pago, transferencia o efectivo en Abitab y Redpagos.`,
+		text: `Pagás al reservar, en pesos, con Mercado Pago: tarjeta hasta ${policy.installments} cuotas sin recargo, saldo de Mercado Pago o efectivo en Abitab y Redpagos.`,
 	},
 	{ title: "Cancelación", text: policy.cancellation },
 	{ title: "Clima", text: policy.weather },

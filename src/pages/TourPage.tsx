@@ -453,7 +453,7 @@ export default function TourPage({
 							tourName={t.title}
 							priceFrom={t.price}
 							installments={detail.installments}
-							assurance={`Reservás sin pagar. Te confirmamos en menos de ${AGENCY.policy.confirmHours} h.`}
+							assurance={`Pagás al reservar con Mercado Pago, hasta ${AGENCY.policy.installments} cuotas sin recargo.`}
 							childPrice={detail.childPrice}
 							whatsapp={AGENCY.whatsapp}
 							departures={detail.departures}

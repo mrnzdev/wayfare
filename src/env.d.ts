@@ -7,6 +7,10 @@ declare module "cloudflare:workers" {
 		ACCESS_TEAM_DOMAIN: string;
 		/** The Access application's audience (AUD) tag. */
 		ACCESS_AUD: string;
+		/** The agency's Mercado Pago access token (secret: `wrangler secret put MP_ACCESS_TOKEN`). */
+		MP_ACCESS_TOKEN?: string;
+		/** Mercado Pago's webhook signing secret (secret: `wrangler secret put MP_WEBHOOK_SECRET`). */
+		MP_WEBHOOK_SECRET?: string;
 	};
 }
 
