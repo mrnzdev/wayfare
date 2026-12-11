@@ -225,3 +225,27 @@ export function checkWaitlist(raw: unknown): WaitlistInput | null {
 		.slice(0, 12);
 	return { tourId, email, whatsapp: wa || null, months };
 }
+
+/** "Buscar mi reserva": its code (any case, with or without "WF-") and the email it was made with. */
+export function checkLookup(
+	raw: unknown,
+): { code: string; email: string } | null {
+	const o = (raw && typeof raw === "object" ? raw : {}) as Record<
+		string,
+		unknown
+	>;
+	// Codes are WF- plus 4 characters (bookingCode).
+	// "WF-" (any separator) is always the prefix; "WF7Q2K" typed together has it if it's 6 long.
+	const m = String(o.code ?? "")
+		.toUpperCase()
+		.trim()
+		.replace(/^WF[^A-Z0-9]+/, "")
+		.replace(/[^A-Z0-9]/g, "")
+		.match(/^(?:WF(?=.{4}$))?([A-Z0-9]{4})$/);
+	const email = String(o.email ?? "")
+		.trim()
+		.toLowerCase()
+		.slice(0, 200);
+	if (!m || !EMAIL.test(email)) return null;
+	return { code: `WF-${m[1]}`, email };
+}

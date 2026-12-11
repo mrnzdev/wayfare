@@ -7,6 +7,7 @@ import { test } from "node:test";
 import {
 	bookingCode,
 	checkContact,
+	checkLookup,
 	checkWaitlist,
 	DEPARTURES_SQL,
 	departureView,
@@ -236,4 +237,16 @@ test("waitlist input: a real email, a phone long enough, months as YYYY-MM", () 
 		null,
 	);
 	assert.equal(checkWaitlist({ tourId: "../x", email: "ana@x.uy" }), null);
+});
+
+test("booking lookup takes the code however it's typed", () => {
+	for (const code of ["WF-7Q2K", "wf7q2k", "7q2k", " wf 7q2k "])
+		assert.deepEqual(checkLookup({ code, email: "Ana@X.uy" }), {
+			code: "WF-7Q2K",
+			email: "ana@x.uy",
+		});
+	// A code that itself starts with W F is still read whole.
+	assert.equal(checkLookup({ code: "WFAB", email: "a@b.co" })?.code, "WF-WFAB");
+	assert.equal(checkLookup({ code: "WF-7Q", email: "a@b.co" }), null);
+	assert.equal(checkLookup({ code: "WF-7Q2K", email: "" }), null);
 });

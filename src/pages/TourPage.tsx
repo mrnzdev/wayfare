@@ -69,6 +69,7 @@ import {
 import { AGENCY } from "#/data/agency";
 import { related, type TourDetail } from "#/lib/catalog";
 import { nextDeparture } from "#/lib/search";
+import { forget, remember, SAVED, useStored } from "#/lib/stored";
 import { cn } from "#/lib/utils";
 import { holdSeats, joinWaitlist } from "#/server/bookings";
 
@@ -142,7 +143,7 @@ export default function TourPage({
 	const t = detail.tour;
 	const soldOut = detail.departures.every((d) => d.status === "soldout");
 	const [act, setAct] = useState(1);
-	const [saved, setSaved] = useState(false);
+	const saved = !!useStored(SAVED)?.includes(t.id);
 	const firstDay = detail.itinerary.findIndex((d) => d.stop === act);
 	const more = related(t, useCatalog().tours);
 	const hasPhotos = detail.photos.length > 0;
@@ -205,7 +206,18 @@ export default function TourPage({
 					<Heart className={saved ? "size-5 fill-current" : "size-5"} />,
 					{
 						"aria-pressed": saved,
-						onClick: () => setSaved(!saved),
+						onClick: () => {
+							if (saved) forget(SAVED, t.id);
+							else {
+								remember(SAVED, t.id);
+								toast("Guardado en Mis viajes", {
+									action: {
+										label: "Ver",
+										onClick: () => navigate({ to: "/mis-viajes" }),
+									},
+								});
+							}
+						},
 						className: cls,
 					},
 				)}

@@ -62,7 +62,7 @@ scripts/seed.ts             Catálogo de ejemplo → base D1 local
 | `/confirmacion?reserva=…` | La reserva: falta el pago (con botón para pagar), cupón pendiente, pagada o cancelada; archivo .ics para el calendario |
 | `/api/pagos/mercadopago` | Webhook de Mercado Pago (solo actúa con firma válida) |
 | `/pago-simulado?reserva=…` | Solo en `pnpm dev` sin credenciales: simula el checkout de Mercado Pago |
-| `/mis-viajes` (`?vacio=1` para el estado vacío) | Reservas del viajero |
+| `/mis-viajes` | Las reservas y tours guardados en este dispositivo; las de otro se buscan con código + email |
 | `/creditos` | Autoría y licencia de cada foto |
 | `/sistema` | Sistema de diseño (componentes, colores, tipografía), sin indexar |
 | `/admin` | Panel de la agencia: tours (publicar, ocultar, editar) y sus salidas, detrás de Cloudflare Access |
@@ -129,11 +129,10 @@ Los comandos de base de datos nombran `--config wrangler.jsonc --env staging`: d
 - Emails de reserva (recibida, confirmada, cancelada): falta elegir proveedor; hoy el personal avisa desde `/admin/reservas` por WhatsApp o email.
 - Reintegros: hoy se hacen en Mercado Pago a mano (cuando llega el aviso, la reserva queda cancelada). Si un pago se aprueba después de que venció la reserva y ya no había lugar, la salida queda con más reservas que capacidad: se ve en el panel.
 - Varias agencias: cada una con su cuenta de Mercado Pago (OAuth de Mercado Pago en lugar de un token por variable).
-- «Mis viajes» todavía muestra reservas de ejemplo: falta que el viajero entre (enlace por email) para ver las suyas.
+- «Mis viajes» recuerda reservas por dispositivo (localStorage). Con emails, mandar un enlace de acceso para verlas en cualquier lado.
 - La lista de espera no manda avisos sola: el panel la muestra y la agencia escribe.
 - Si aparecen bots guardando lugares, Turnstile en `holdSeats`.
 - En el panel: recorrido (paradas del mapa), itinerario y opiniones; borrar tours; varias agencias (hoy `AGENCY` está en código y la base ya separa por `agency_id`).
-- Reserva real en checkout (hoy el código `WF-XXXX` se genera en el navegador), pagos con Mercado Pago, emails.
 - Idiomas EN/PT: no hay selector hasta que existan las traducciones (un control que no hace nada confunde).
 - Fotos propias de la agencia (R2 / Cloudflare Images) en lugar de las de Wikimedia Commons.
 - Páginas de términos y condiciones, privacidad y "Nosotros".

@@ -52,7 +52,7 @@ type BadgeVariant = NonNullable<Parameters<typeof badgeVariants>[0]>["variant"];
 // Raised panel used by the booking box, waitlist and order summary.
 const panel = "gap-6 px-6 shadow-raised";
 
-function ErrorText(p: { id?: string; children: ReactNode }) {
+export function ErrorText(p: { id?: string; children: ReactNode }) {
 	return (
 		<FieldError id={p.id}>
 			<TriangleAlert className="mt-0.5 size-4 shrink-0" />

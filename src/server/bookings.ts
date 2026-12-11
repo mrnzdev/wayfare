@@ -12,6 +12,7 @@ import {
 	type Contact,
 	checkContact,
 	checkHold,
+	checkLookup,
 	checkWaitlist,
 	departureView,
 	HOLD_SQL,
@@ -19,7 +20,12 @@ import {
 	SUBMIT_SQL,
 	WAITLIST_SQL,
 } from "#/lib/bookings";
-import { type TourContent, type TourDetail, tourDetail } from "#/lib/catalog";
+import {
+	type TourContent,
+	type TourData,
+	type TourDetail,
+	tourDetail,
+} from "#/lib/catalog";
 import type { Errors } from "#/lib/tour-input";
 import { db, loadTours, today } from "./catalog";
 import { paymentLink } from "./payments";
@@ -250,6 +256,98 @@ export const startPayment = createServerFn({ method: "POST" })
 		if (view?.booking.status !== "received")
 			return { ok: false, reason: "gone" };
 		return toPayment(id, null);
+	});
+
+/** A booking as "Mis viajes" lists it. */
+export type Trip = {
+	id: string;
+	code: string;
+	status: Exclude<BookingStatus, "held">;
+	tourId: string;
+	title: string;
+	place: string;
+	tone: TourData["tone"];
+	date: string;
+	endDate: string | null;
+	adults: number;
+	children: number;
+	total: number;
+	holdUntil: string | null;
+	/** A cash coupon's deadline, while it's waiting to be paid. */
+	couponExpires: string | null;
+	/** The first name it was booked under. */
+	name: string | null;
+};
+
+const isId = (x: unknown): x is string =>
+	typeof x === "string" && /^[0-9a-f-]{36}$/.test(x);
+
+/**
+ * The bookings this device remembers (their private ids, kept in localStorage), newest date first.
+ * Unknown ids and ones still being filled in are left out.
+ */
+export const myTrips = createServerFn({ method: "POST" })
+	.validator((raw: unknown) =>
+		(Array.isArray(raw) ? raw : []).filter(isId).slice(0, 50),
+	)
+	.handler(async ({ data: ids }): Promise<Trip[]> => {
+		if (!ids.length) return [];
+		const DB = await db();
+		const { results } = await DB.prepare(
+			`SELECT b.id, b.code, b.status, b.tour_id, b.adults, b.children, b.total, b.hold_until,
+			 json_extract(b.contact, '$.name') AS name, d.date, d.end_date,
+			 json_extract(t.data, '$.title') AS title, json_extract(t.data, '$.place') AS place,
+			 json_extract(t.data, '$.tone') AS tone,
+			 (SELECT p.expires FROM payments p WHERE p.agency_id = b.agency_id AND p.booking_id = b.id
+			   AND p.status IN ('pending', 'in_process') AND p.expires IS NOT NULL
+			   ORDER BY p.updated_at DESC LIMIT 1) AS coupon
+			 FROM bookings b
+			 JOIN departures d ON d.agency_id = b.agency_id AND d.id = b.departure_id
+			 JOIN tours t ON t.agency_id = b.agency_id AND t.id = b.tour_id
+			 WHERE b.agency_id = ? AND b.status != 'held'
+			 AND b.id IN (SELECT value FROM json_each(?))
+			 ORDER BY d.date DESC`,
+		)
+			.bind(AGENCY.id, JSON.stringify(ids))
+			.all<Record<string, unknown>>();
+		return results.map((r) => ({
+			id: String(r.id),
+			code: String(r.code),
+			status: r.status as Trip["status"],
+			tourId: String(r.tour_id),
+			title: String(r.title),
+			place: String(r.place ?? ""),
+			tone: r.tone as Trip["tone"],
+			date: String(r.date),
+			endDate: r.end_date ? String(r.end_date) : null,
+			adults: Number(r.adults),
+			children: Number(r.children),
+			total: Number(r.total),
+			holdUntil: r.hold_until ? String(r.hold_until) : null,
+			couponExpires: r.coupon ? String(r.coupon) : null,
+			name: r.name ? String(r.name).trim().split(/\s+/)[0] : null,
+		}));
+	});
+
+/**
+ * "Buscar mi reserva" on another device: its code and the email it was made with give back its
+ * private id (and nothing at all when either is wrong, so it can't be used to probe codes).
+ */
+export const findTrip = createServerFn({ method: "POST" })
+	.validator((raw: unknown) => checkLookup(raw))
+	.handler(async ({ data }): Promise<{ id: string } | null> => {
+		await fromSite();
+		if (!data) return null;
+		// ponytail: no rate limit; codes are 1 in a million and need the email too. Add Turnstile or a
+		// Rate Limiting binding here if lookups get scripted.
+		const DB = await db();
+		const r = await DB.prepare(
+			`SELECT id FROM bookings WHERE agency_id = ? AND code = ? AND status != 'held'
+			 AND lower(json_extract(contact, '$.email')) = ?`,
+		)
+			.bind(AGENCY.id, data.code, data.email)
+			.first<{ id: string }>();
+		return r ? { id: r.id } : null;
 	});
 
 /** Join a tour's waitlist (again: updates the months and WhatsApp). */

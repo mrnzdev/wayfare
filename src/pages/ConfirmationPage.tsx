@@ -38,6 +38,7 @@ import {
 	WhatsAppButton,
 } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
+import { remember, TRIPS } from "#/lib/stored";
 import { type BookingView, startPayment } from "#/server/bookings";
 
 /**
@@ -186,6 +187,8 @@ export default function ConfirmationPage({
 	// mounts, so the server's clock can't disagree with the first render).
 	const [now, setNow] = useState<number | null>(null);
 	useEffect(() => setNow(Date.now()), []);
+	// Opened from a link or another device: "Mis viajes" here lists it from now on.
+	useEffect(() => remember(TRIPS, booking.id), [booking.id]);
 	const waiting = booking.status === "received";
 	const expired =
 		waiting &&

@@ -47,6 +47,7 @@ import {
 } from "#/components/wayfare";
 import { AGENCY, TERMS } from "#/data/agency";
 import { PHOTOS } from "#/data/photos";
+import { remember, TRIPS } from "#/lib/stored";
 import type { BookingView } from "#/server/bookings";
 import { submitBooking } from "#/server/bookings";
 
@@ -266,6 +267,9 @@ export default function CheckoutPage({ view }: { view: BookingView }) {
 		setBusy(false);
 		if (!r) return;
 		if (r.ok) {
+			// Sent: it's theirs now, so "Mis viajes" on this device lists it (even if they never come back
+			// from Mercado Pago).
+			remember(TRIPS, booking.id);
 			// To Mercado Pago (or, in local dev, the simulated checkout); it brings them back to the booking.
 			window.location.assign(r.payUrl);
 			return;
