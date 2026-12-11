@@ -483,7 +483,6 @@ function contentFor(t: Raw): TourContent {
 			},
 		],
 		childPrice: Math.round(t.price * 0.7),
-		waitingCount: t.soldOut ? 12 : undefined,
 	};
 	if (t.id !== "colonia") return base;
 	const { departures: _, ...colonia } = COLONIA;

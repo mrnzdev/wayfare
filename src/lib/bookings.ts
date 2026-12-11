@@ -184,3 +184,44 @@ export function checkContact(
 		},
 	};
 }
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Join (or update) a tour's waitlist; only a published tour takes it.
+ * ?1 agency, ?2 tour, ?3 email, ?4 whatsapp, ?5 months (JSON), ?6 now.
+ */
+export const WAITLIST_SQL = `INSERT INTO waitlist (agency_id, tour_id, email, whatsapp, months, created_at)
+	SELECT ?1, ?2, ?3, ?4, ?5, ?6 FROM tours t WHERE t.agency_id = ?1 AND t.id = ?2 AND t.published = 1
+	ON CONFLICT (agency_id, tour_id, email) DO UPDATE SET whatsapp = excluded.whatsapp,
+		months = excluded.months, created_at = excluded.created_at`;
+
+export type WaitlistInput = {
+	tourId: string;
+	email: string;
+	whatsapp: string | null;
+	months: string[];
+};
+
+/** What the waitlist form sends, or null when it can't be right (the form checks first). */
+export function checkWaitlist(raw: unknown): WaitlistInput | null {
+	const o = (raw && typeof raw === "object" ? raw : {}) as Record<
+		string,
+		unknown
+	>;
+	const tourId = String(o.tourId ?? "");
+	const email = String(o.email ?? "")
+		.trim()
+		.toLowerCase()
+		.slice(0, 200);
+	const wa =
+		typeof o.whatsapp === "string" ? o.whatsapp.trim().slice(0, 30) : "";
+	if (!/^[a-z0-9-]{1,80}$/.test(tourId) || !EMAIL.test(email)) return null;
+	if (wa && wa.replace(/\D/g, "").length < 8) return null;
+	const months = (Array.isArray(o.months) ? o.months : [])
+		.filter(
+			(m): m is string => typeof m === "string" && /^\d{4}-\d{2}$/.test(m),
+		)
+		.slice(0, 12);
+	return { tourId, email, whatsapp: wa || null, months };
+}

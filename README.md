@@ -130,6 +130,7 @@ Los comandos de base de datos nombran `--config wrangler.jsonc --env staging`: d
 - Reintegros: hoy se hacen en Mercado Pago a mano (cuando llega el aviso, la reserva queda cancelada). Si un pago se aprueba después de que venció la reserva y ya no había lugar, la salida queda con más reservas que capacidad: se ve en el panel.
 - Varias agencias: cada una con su cuenta de Mercado Pago (OAuth de Mercado Pago en lugar de un token por variable).
 - «Mis viajes» todavía muestra reservas de ejemplo: falta que el viajero entre (enlace por email) para ver las suyas.
+- La lista de espera no manda avisos sola: el panel la muestra y la agencia escribe.
 - Si aparecen bots guardando lugares, Turnstile en `holdSeats`.
 - En el panel: recorrido (paradas del mapa), itinerario y opiniones; borrar tours; varias agencias (hoy `AGENCY` está en código y la base ya separa por `agency_id`).
 - Reserva real en checkout (hoy el código `WF-XXXX` se genera en el navegador), pagos con Mercado Pago, emails.

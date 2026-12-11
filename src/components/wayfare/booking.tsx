@@ -648,7 +648,7 @@ export function WaitlistPanel(p: WaitlistPanelProps) {
 						</div>
 						<Assurance>
 							{p.waitingCount
-								? `${p.waitingCount} personas ya están en la lista. Un solo aviso por fecha, sin spam.`
+								? `${p.waitingCount === 1 ? "1 persona ya está" : `${p.waitingCount} personas ya están`} en la lista. Un solo aviso por fecha, sin spam.`
 								: "Un solo aviso por fecha, sin spam."}
 						</Assurance>
 					</form>

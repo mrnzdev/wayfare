@@ -73,7 +73,7 @@ export type TourContent = {
 		rating: number;
 	}[];
 	childPrice: number;
-	// ponytail: sample number until the waitlist is stored (step 4).
+	/** How many are on the waitlist (counted from the database, never stored here). */
 	waitingCount?: number;
 };
 

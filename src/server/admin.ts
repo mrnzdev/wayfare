@@ -351,3 +351,56 @@ export const setBookingStatus = createServerFn({ method: "POST" })
 			.run();
 		return { ok: r.meta.changes === 1 };
 	});
+
+export type WaitlistEntry = {
+	tourId: string;
+	tourTitle: string;
+	email: string;
+	whatsapp: string | null;
+	/** "2027-01"…; empty means any month. */
+	months: string[];
+	createdAt: string;
+};
+
+/** Everyone waiting for a seat, by tour, oldest first (first to sign up, first to hear). */
+export const adminWaitlist = createServerFn().handler(
+	async (): Promise<WaitlistEntry[]> => {
+		await requireAdmin(false);
+		const { results } = await (await db())
+			.prepare(
+				`SELECT w.*, json_extract(t.data, '$.title') AS tour_title FROM waitlist w
+				 JOIN tours t ON t.agency_id = w.agency_id AND t.id = w.tour_id
+				 WHERE w.agency_id = ? ORDER BY tour_title, w.created_at LIMIT 1000`,
+			)
+			.bind(AGENCY.id)
+			.all<Record<string, unknown>>();
+		return results.map((r) => ({
+			tourId: String(r.tour_id),
+			tourTitle: String(r.tour_title),
+			email: String(r.email),
+			whatsapp: r.whatsapp ? String(r.whatsapp) : null,
+			months: JSON.parse(String(r.months)) as string[],
+			createdAt: String(r.created_at),
+		}));
+	},
+);
+
+/** Take someone off a tour's waitlist (told already, or they booked). */
+export const removeFromWaitlist = createServerFn({ method: "POST" })
+	.validator((raw: unknown) => {
+		const o = (raw ?? {}) as { tourId?: unknown; email?: unknown };
+		return {
+			tourId: String(o.tourId).slice(0, 80),
+			email: String(o.email).slice(0, 200),
+		};
+	})
+	.handler(async ({ data }) => {
+		await requireAdmin(true);
+		await (await db())
+			.prepare(
+				"DELETE FROM waitlist WHERE agency_id = ? AND tour_id = ? AND email = ?",
+			)
+			.bind(AGENCY.id, data.tourId, data.email)
+			.run();
+		return { ok: true as const };
+	});

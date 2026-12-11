@@ -2,7 +2,7 @@ import { Link, useRouter } from "@tanstack/react-router";
 import { Mail } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { H1, Lead } from "#/components/page";
+import { H1, H2, Lead } from "#/components/page";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "#/components/ui/toggle-group";
@@ -16,7 +16,12 @@ import {
 } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
 import type { BookingStatus } from "#/lib/bookings";
-import { type AdminBooking, setBookingStatus } from "#/server/admin";
+import {
+	type AdminBooking,
+	removeFromWaitlist,
+	setBookingStatus,
+	type WaitlistEntry,
+} from "#/server/admin";
 
 const STATUS: Record<
 	Exclude<BookingStatus, "held">,
@@ -44,8 +49,10 @@ const FILTERS = [
 
 export default function AdminBookingsPage({
 	bookings,
+	waitlist,
 }: {
 	bookings: AdminBooking[];
+	waitlist: WaitlistEntry[];
 }) {
 	const router = useRouter();
 	// Waiting for payment, and still within its time to pay.
@@ -271,6 +278,131 @@ export default function AdminBookingsPage({
 						: "Todavía no hay reservas."}
 				</p>
 			)}
+			<Waitlist entries={waitlist} />
 		</>
+	);
+}
+
+const monthFmt = new Intl.DateTimeFormat("es-UY", {
+	month: "short",
+	year: "numeric",
+});
+const monthLabel = (m: string) =>
+	monthFmt
+		.format(new Date(Number(m.slice(0, 4)), Number(m.slice(5)) - 1, 1))
+		.replace(".", "");
+
+/** People waiting for a seat: write to them when one frees up or a date opens, then take them off. */
+function Waitlist({ entries }: { entries: WaitlistEntry[] }) {
+	const router = useRouter();
+	const [busy, setBusy] = useState<string | null>(null);
+	async function remove(w: WaitlistEntry) {
+		const key = `${w.tourId}|${w.email}`;
+		setBusy(key);
+		try {
+			await removeFromWaitlist({ data: { tourId: w.tourId, email: w.email } });
+			toast(`${w.email} salió de la lista de ${w.tourTitle}.`);
+			await router.invalidate();
+		} catch (e) {
+			toast.error((e as Error).message);
+		} finally {
+			setBusy(null);
+		}
+	}
+	return (
+		<section aria-labelledby="wait-h" className="mt-12 flex flex-col gap-2">
+			<H2 id="wait-h" className="text-h3">
+				Lista de espera
+			</H2>
+			<p className="text-muted-foreground">
+				{entries.length
+					? "Piden que les avisen cuando se libere un lugar o abras una fecha. Avisales y sacalos de la lista."
+					: "Nadie está esperando lugar."}
+			</p>
+			{entries.length ? (
+				<div className="mt-4 overflow-x-auto rounded-lg border">
+					<table className="w-full min-w-[760px] text-left text-small">
+						<thead className="border-b bg-muted/50 text-muted-foreground">
+							<tr>
+								{["Tour", "Contacto", "Meses", "Desde", ""].map((h) => (
+									<th key={h} className="px-4 py-3 font-medium">
+										{h}
+									</th>
+								))}
+							</tr>
+						</thead>
+						<tbody>
+							{entries.map((w) => {
+								const key = `${w.tourId}|${w.email}`;
+								const message = `Hola, te escribimos de ${AGENCY.name}: hay lugar en ${w.tourTitle}. Reservá en ${AGENCY.domain}/tours/${w.tourId}`;
+								return (
+									<tr key={key} className="border-b align-top last:border-b-0">
+										<td className="px-4 py-3 font-semibold">{w.tourTitle}</td>
+										<td className="px-4 py-3">
+											{w.email}
+											{w.whatsapp ? (
+												<span className="block text-muted-foreground">
+													{w.whatsapp}
+												</span>
+											) : null}
+										</td>
+										<td className="px-4 py-3">
+											{w.months.length
+												? w.months.map(monthLabel).join(", ")
+												: "Cualquiera"}
+										</td>
+										<td className="px-4 py-3">
+											{formatDate(w.createdAt.slice(0, 10))}
+										</td>
+										<td className="px-4 py-3">
+											<div className="flex flex-wrap items-center justify-end gap-1">
+												{w.whatsapp ? (
+													<Button
+														size="icon-sm"
+														variant="ghost"
+														nativeButton={false}
+														aria-label={`WhatsApp a ${w.email}`}
+														render={
+															<a
+																href={waHref(w.whatsapp, message)}
+																target="_blank"
+																rel="noopener noreferrer"
+															/>
+														}
+													>
+														<WhatsAppIcon />
+													</Button>
+												) : null}
+												<Button
+													size="icon-sm"
+													variant="ghost"
+													nativeButton={false}
+													aria-label={`Email a ${w.email}`}
+													render={
+														<a
+															href={`mailto:${w.email}?subject=${encodeURIComponent(`Hay lugar: ${w.tourTitle}`)}&body=${encodeURIComponent(message)}`}
+														/>
+													}
+												>
+													<Mail />
+												</Button>
+												<Button
+													size="sm"
+													variant="outline"
+													disabled={busy === key}
+													onClick={() => remove(w)}
+												>
+													Quitar
+												</Button>
+											</div>
+										</td>
+									</tr>
+								);
+							})}
+						</tbody>
+					</table>
+				</div>
+			) : null}
+		</section>
 	);
 }

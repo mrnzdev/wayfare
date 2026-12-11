@@ -86,7 +86,15 @@ export const getTourDetail = createServerFn()
 	.validator((id: unknown) => String(id).slice(0, 80))
 	.handler(async ({ data: id }) => {
 		const [found] = await loadTours({ published: true, upcoming: true, id });
-		return found
-			? tourDetail(found.tour, JSON.parse(found.row.content) as TourContent)
-			: null;
+		if (!found) return null;
+		const waiting = await (await db())
+			.prepare(
+				"SELECT count(*) AS n FROM waitlist WHERE agency_id = ? AND tour_id = ?",
+			)
+			.bind(AGENCY.id, id)
+			.first<{ n: number }>();
+		return tourDetail(found.tour, {
+			...(JSON.parse(found.row.content) as TourContent),
+			waitingCount: waiting?.n || undefined,
+		});
 	});

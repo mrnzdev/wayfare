@@ -70,7 +70,7 @@ import { AGENCY } from "#/data/agency";
 import { related, type TourDetail } from "#/lib/catalog";
 import { nextDeparture } from "#/lib/search";
 import { cn } from "#/lib/utils";
-import { holdSeats } from "#/server/bookings";
+import { holdSeats, joinWaitlist } from "#/server/bookings";
 
 // Waitlist months: the tour's own season (from its first date, three months on), never a fixed list.
 const monthName = new Intl.DateTimeFormat("es-UY", { month: "long" });
@@ -470,7 +470,7 @@ export default function TourPage({
 							waitingCount={detail.waitingCount}
 							alternativesHref="#parecidas"
 							months={waitlistMonths(detail.departures[0]?.date)}
-							onJoin={() => new Promise((r) => setTimeout(r, 600))}
+							onJoin={(d) => joinWaitlist({ data: { ...d, tourId: t.id } })}
 							onReserve={reserve}
 						/>
 					</Aside>

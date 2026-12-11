@@ -7,10 +7,12 @@ import { test } from "node:test";
 import {
 	bookingCode,
 	checkContact,
+	checkWaitlist,
 	DEPARTURES_SQL,
 	departureView,
 	HOLD_SQL,
 	SUBMIT_SQL,
+	WAITLIST_SQL,
 } from "./bookings.ts";
 
 const A = "agencia";
@@ -193,4 +195,45 @@ test("checkout input: required details and the terms (payment is chosen at Merca
 	const bad = checkContact({ name: "A", email: "nope" }, 1);
 	assert.ok(!bad.ok);
 	assert.deepEqual(Object.keys(bad.errors).sort(), ["email", "name", "terms"]);
+});
+
+test("the waitlist keeps one entry per person and tour, and only for published tours", () => {
+	const { db } = fresh();
+	const join = (tour: string, email: string, months: string[]) =>
+		db
+			.prepare(WAITLIST_SQL)
+			.run(A, tour, email, null, JSON.stringify(months), NOW).changes;
+	assert.equal(join("kayak", "ana@x.uy", ["2027-02"]), 1);
+	// Again: updated, not repeated.
+	assert.equal(join("kayak", "ana@x.uy", ["2027-03"]), 1);
+	assert.equal(join("borrador", "ana@x.uy", []), 0);
+	assert.equal(join("no-existe", "ana@x.uy", []), 0);
+	const rows = db.prepare("SELECT tour_id, months FROM waitlist").all();
+	assert.deepEqual(
+		rows.map((r) => ({ ...r })),
+		[{ tour_id: "kayak", months: '["2027-03"]' }],
+	);
+});
+
+test("waitlist input: a real email, a phone long enough, months as YYYY-MM", () => {
+	assert.deepEqual(
+		checkWaitlist({
+			tourId: "kayak",
+			email: " Ana@X.uy ",
+			whatsapp: "+598 99 123 456",
+			months: ["2027-02", "any", 3],
+		}),
+		{
+			tourId: "kayak",
+			email: "ana@x.uy",
+			whatsapp: "+598 99 123 456",
+			months: ["2027-02"],
+		},
+	);
+	assert.equal(checkWaitlist({ tourId: "kayak", email: "ana" }), null);
+	assert.equal(
+		checkWaitlist({ tourId: "kayak", email: "ana@x.uy", whatsapp: "123" }),
+		null,
+	);
+	assert.equal(checkWaitlist({ tourId: "../x", email: "ana@x.uy" }), null);
 });

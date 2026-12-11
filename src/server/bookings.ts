@@ -12,10 +12,12 @@ import {
 	type Contact,
 	checkContact,
 	checkHold,
+	checkWaitlist,
 	departureView,
 	HOLD_SQL,
 	type Payment,
 	SUBMIT_SQL,
+	WAITLIST_SQL,
 } from "#/lib/bookings";
 import { type TourContent, type TourDetail, tourDetail } from "#/lib/catalog";
 import type { Errors } from "#/lib/tour-input";
@@ -248,4 +250,30 @@ export const startPayment = createServerFn({ method: "POST" })
 		if (view?.booking.status !== "received")
 			return { ok: false, reason: "gone" };
 		return toPayment(id, null);
+	});
+
+/** Join a tour's waitlist (again: updates the months and WhatsApp). */
+export const joinWaitlist = createServerFn({ method: "POST" })
+	.validator((raw: unknown) => {
+		const input = checkWaitlist(raw);
+		if (!input) throw new Error("Revisá los datos e intentá de nuevo.");
+		return input;
+	})
+	.handler(async ({ data }) => {
+		await fromSite();
+		// ponytail: no confirmation email yet (no provider); the agency sees the list in /admin/reservas.
+		const DB = await db();
+		const r = await DB.prepare(WAITLIST_SQL)
+			.bind(
+				AGENCY.id,
+				data.tourId,
+				data.email,
+				data.whatsapp,
+				JSON.stringify(data.months),
+				new Date().toISOString(),
+			)
+			.run();
+		if (r.meta.changes !== 1)
+			throw new Error("Ese tour ya no está disponible.");
+		return { ok: true as const };
 	});
