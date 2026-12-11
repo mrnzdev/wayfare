@@ -240,7 +240,7 @@ export function TourCard(p: TourCardProps) {
 			loading="lazy"
 			decoding="async"
 			className={cn(
-				"absolute inset-0 size-full object-cover transition-transform duration-500 ease-wf",
+				"absolute inset-0 size-full object-cover transition-transform duration-300 ease-wf",
 				"group-hover/tour:scale-[1.03] motion-reduce:group-hover/tour:scale-100",
 				p.soldOut && "opacity-45",
 			)}
@@ -643,7 +643,7 @@ export function Gallery(p: {
 							decoding="async"
 							ref={loaded}
 							onLoad={(e) => loaded(e.currentTarget)}
-							className="size-full object-cover transition-transform duration-500 ease-wf group-hover/tile:scale-[1.03]"
+							className="size-full object-cover transition-transform duration-300 ease-wf group-hover/tile:scale-[1.03]"
 						/>
 						{i === show.length - 1 && total > 1 ? (
 							<span

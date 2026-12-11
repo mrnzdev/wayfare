@@ -4,13 +4,94 @@
 @import "./tokens.css";
 
 @theme {
-	--animate-shimmer: shimmer 1.4s ease-in-out infinite;
+	/* Constant motion: linear, so it doesn't speed up and stall on every pass. */
+	--animate-shimmer: shimmer 1.4s linear infinite;
 	@keyframes shimmer {
 		from {
 			background-position: 150% 0;
 		}
 		to {
 			background-position: -50% 0;
+		}
+	}
+}
+
+/* Overlay motion. Base UI marks overlays with data-starting-style / data-ending-style while they
+   mount and unmount, so these are transitions: a quick re-open reverses from where it is instead of
+   restarting. Exits are quicker than entrances. With reduced motion they only fade (see below). */
+
+/* Popovers, selects, menus, tooltips: grow from their trigger. */
+@utility motion-pop {
+	transform-origin: var(--transform-origin);
+	transition-property: opacity, scale;
+	transition-duration: 150ms;
+	transition-timing-function: var(--ease-wf);
+	&[data-starting-style],
+	&[data-ending-style] {
+		opacity: 0;
+		scale: 0.96;
+	}
+	&[data-ending-style] {
+		transition-duration: 100ms;
+	}
+	/* Moving between tooltips once one is open: no delay, no animation. */
+	&[data-instant] {
+		transition-duration: 0ms;
+	}
+}
+/* Dialogs: not tied to a trigger, so they stay centred. */
+@utility motion-dialog {
+	transition-property: opacity, scale;
+	transition-duration: 200ms;
+	transition-timing-function: var(--ease-wf);
+	&[data-starting-style],
+	&[data-ending-style] {
+		opacity: 0;
+		scale: 0.96;
+	}
+	&[data-ending-style] {
+		transition-duration: 150ms;
+	}
+}
+/* Backdrops. */
+@utility motion-fade {
+	transition: opacity 200ms var(--ease-wf);
+	&[data-starting-style],
+	&[data-ending-style] {
+		opacity: 0;
+	}
+	&[data-ending-style] {
+		transition-duration: 150ms;
+	}
+}
+/* Sheets: slide all the way in from their edge (--sheet-from, set per side). */
+@utility motion-sheet {
+	transition:
+		translate 320ms var(--ease-drawer),
+		opacity 320ms var(--ease-drawer);
+	&[data-starting-style],
+	&[data-ending-style] {
+		translate: var(--sheet-from);
+	}
+	&[data-ending-style] {
+		transition-duration: 200ms;
+		transition-timing-function: var(--ease-wf);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.motion-pop,
+	.motion-dialog {
+		&[data-starting-style],
+		&[data-ending-style] {
+			scale: 1;
+		}
+	}
+	.motion-sheet {
+		&[data-starting-style],
+		&[data-ending-style] {
+			translate: none;
+			opacity: 0;
 		}
 	}
 }
@@ -51,8 +132,10 @@
 	mark {
 		@apply rounded-[0.12em] bg-citron px-[0.12em] text-on-citron;
 	}
+	/* Reduced motion means no movement, not no change: overlays keep their fade (they drop the
+	   movement themselves, above); everything else stops. */
 	@media (prefers-reduced-motion: reduce) {
-		*,
+		*:not(.motion-pop, .motion-dialog, .motion-fade, .motion-sheet),
 		*::before,
 		*::after {
 			transition-duration: 0.01ms !important;
