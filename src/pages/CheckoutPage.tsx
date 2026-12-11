@@ -367,7 +367,10 @@ export default function CheckoutPage({ view }: { view: BookingView }) {
 							</summary>
 							<div className="p-1 pt-0">{summary}</div>
 						</details>
+						{/* POST (like every form with personal data): tapped before the page is interactive,
+						    the browser sends the form itself, and POST keeps it out of the URL. */}
 						<form
+							method="post"
 							className="flex min-w-0 flex-col gap-12"
 							noValidate
 							onSubmit={submit}

@@ -543,7 +543,12 @@ export function WaitlistPanel(p: WaitlistPanelProps) {
 						) : null}
 					</div>
 				) : (
-					<form className="flex flex-col gap-6" noValidate onSubmit={submit}>
+					<form
+						method="post"
+						className="flex flex-col gap-6"
+						noValidate
+						onSubmit={submit}
+					>
 						<p>
 							{p.message ||
 								"Todas las fechas están completas. Dejanos tu email y te avisamos si se libera un lugar o abrimos una salida nueva."}

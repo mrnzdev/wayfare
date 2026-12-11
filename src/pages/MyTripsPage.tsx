@@ -180,7 +180,12 @@ function FindTrip() {
 		navigate({ to: "/confirmacion", search: { reserva: r.id } });
 	}
 	return (
-		<form onSubmit={submit} noValidate className="flex flex-col gap-4">
+		<form
+			method="post"
+			onSubmit={submit}
+			noValidate
+			className="flex flex-col gap-4"
+		>
 			<Field data-invalid={!!error}>
 				<FieldLabel htmlFor={`${id}-code`}>Código de reserva</FieldLabel>
 				<Input

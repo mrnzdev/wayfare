@@ -214,7 +214,12 @@ export default function AdminTourPage({
 				) : null}
 			</div>
 
-			<form onSubmit={save} noValidate className="mt-8 flex flex-col gap-8">
+			<form
+				method="post"
+				onSubmit={save}
+				noValidate
+				className="mt-8 flex flex-col gap-8"
+			>
 				<Card className="gap-6 px-6">
 					<H3 className="text-h3">Datos</H3>
 					<div className="grid grid-cols-1 gap-6 md:grid-cols-2">
@@ -778,6 +783,7 @@ function Weekly(p: { tourId: string; groupSize: number }) {
 				</p>
 			</div>
 			<form
+				method="post"
 				onSubmit={add}
 				noValidate
 				className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_7rem_6rem_minmax(11rem,1fr)_auto]"
