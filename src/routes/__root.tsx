@@ -12,15 +12,24 @@ import { THEME_COLOR, THEME_SCRIPT } from "#/lib/theme";
 import NotFoundPage from "#/pages/NotFoundPage";
 import appCss from "../styles/app.css?url";
 
+const isNotFound = (m?: { routeId: string; loaderData?: unknown }) =>
+	m?.routeId === "__root__" || (m?.routeId === "/tours/$slug" && !m.loaderData);
+
 const FONTS =
 	"https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400..700&display=swap";
 
 export const Route = createRootRoute({
-	head: () => ({
+	head: ({ matches }) => ({
 		meta: [
 			{ charSet: "utf-8" },
 			{ name: "viewport", content: "width=device-width, initial-scale=1" },
-			{ title: "Wayfare · Tours en grupos chicos por Uruguay" },
+			// 404s say so in the tab: an address no route matches (only this one did), or a tour
+			// that doesn't exist (its loader throws notFound, so it has no data and its head never runs).
+			{
+				title: isNotFound(matches.at(-1))
+					? "Página no encontrada · Wayfare"
+					: "Wayfare · Tours en grupos chicos por Uruguay",
+			},
 			{
 				name: "description",
 				content:

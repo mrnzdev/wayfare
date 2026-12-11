@@ -1,6 +1,7 @@
 import {
 	CalendarPlus,
 	Check,
+	Clock,
 	CreditCard,
 	Info,
 	MapPin,
@@ -21,6 +22,8 @@ import { Alert, AlertDescription, AlertTitle } from "#/components/ui/alert";
 import { Card } from "#/components/ui/card";
 import {
 	ButtonLink,
+	cap,
+	dateToIso,
 	formatDate,
 	formatMoney,
 	Includes,
@@ -53,7 +56,6 @@ const CODES: Record<string, string> = {
 	Rivera: "RVY",
 	Lavalleja: "MIN",
 };
-const slashDate = (iso: string) => iso.split("-").reverse().join("/");
 
 // A calendar file for the trip (all-day event), so "Agregar al calendario" works with any calendar app.
 // Built only from booking data (no clock), so the server and browser render the same link.
@@ -104,12 +106,9 @@ export default function ConfirmationPage({
 	]
 		.filter(Boolean)
 		.join(", ");
+	// Same format as everywhere else on the site ("jue 24 dic"), not 24/12/2026.
 	const [y, m, d] = dep.date.split("-").map(Number);
-	const deadline = new Date(y, m - 1, d - 15).toLocaleDateString("es-UY", {
-		day: "2-digit",
-		month: "2-digit",
-		year: "numeric",
-	});
+	const deadline = formatDate(dateToIso(new Date(y, m - 1, d - 15)));
 	const payStep =
 		search.pago === "card" && search.cuotas && search.cuotas > 1
 			? {
@@ -132,6 +131,11 @@ export default function ConfirmationPage({
 						};
 	const steps = [
 		{
+			icon: <Clock className="size-6" />,
+			title: "Te confirmamos en menos de 24 h",
+			text: `Por email y WhatsApp. Si tenés dudas, mencioná tu código ${search.codigo}.`,
+		},
+		{
 			icon: <CreditCard className="size-6" />,
 			title: payStep.title,
 			text: payStep.text,
@@ -143,7 +147,7 @@ export default function ConfirmationPage({
 		},
 		{
 			icon: <MapPin className="size-6" />,
-			title: `${formatDate(dep.date).replace(/^./, (c) => c.toUpperCase())} · ${detail.meeting.title}`,
+			title: `${cap(formatDate(dep.date))} · ${detail.meeting.title}`,
 			text: (
 				<>
 					Llegá 15 minutos antes.{" "}
@@ -172,9 +176,12 @@ export default function ConfirmationPage({
 								¡Listo{search.nombre ? `, ${search.nombre}` : ""}! Nos vemos en{" "}
 								{t.place}.
 							</H1>
+							{/* Received, not confirmed: the site promises a confirmation within 24 h. */}
 							<Lead>
-								Tu reserva está confirmada. Te mandamos los detalles
-								{search.email ? ` a ${search.email}` : ""} y por WhatsApp.
+								Recibimos tu reserva y te guardamos los lugares. Te la
+								confirmamos en menos de 24 h
+								{search.email ? ` a ${search.email}` : " por email"} y por
+								WhatsApp.
 							</Lead>
 						</div>
 						<Stack sub>
@@ -183,14 +190,20 @@ export default function ConfirmationPage({
 								from="MVD"
 								to={CODES[t.place] || t.place.slice(0, 3).toUpperCase()}
 								details={[
-									{ label: "Salida", value: slashDate(dep.date) },
+									{ label: "Salida", value: cap(formatDate(dep.date)) },
 									...(dep.endDate
-										? [{ label: "Regreso", value: slashDate(dep.endDate) }]
+										? [
+												{
+													label: "Regreso",
+													value: cap(formatDate(dep.endDate)),
+												},
+											]
 										: []),
 									{ label: "Viajeros", value: travellers },
 								]}
 								total={total}
-								status="Confirmada"
+								status="Por confirmar"
+								statusTone="outline"
 								code={search.codigo}
 							/>
 							<div className="flex flex-wrap items-center gap-3">

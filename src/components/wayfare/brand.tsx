@@ -85,7 +85,8 @@ export function WhatsAppButton(p: {
 	return (
 		<Button
 			variant="whatsapp"
-			size={p.size}
+			// Floating: a round icon, so it covers as little of the page under it as possible.
+			size={p.floating ? "icon-lg" : p.size}
 			nativeButton={false}
 			className={cn(
 				p.block && "w-full",
@@ -101,8 +102,10 @@ export function WhatsAppButton(p: {
 				/>
 			}
 		>
-			<WhatsAppIcon />
-			{p.children || "Consultar por WhatsApp"}
+			<WhatsAppIcon className={p.floating ? "size-6" : undefined} />
+			<span className={p.floating ? "sr-only" : undefined}>
+				{p.children || "Consultar por WhatsApp"}
+			</span>
 			<span className="sr-only"> (se abre en una pestaña nueva)</span>
 		</Button>
 	);

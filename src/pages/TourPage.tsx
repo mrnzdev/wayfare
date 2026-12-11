@@ -1,5 +1,12 @@
 import { useNavigate } from "@tanstack/react-router";
-import { ExternalLink, Heart, MapPin, Share2 } from "lucide-react";
+import {
+	ArrowRight,
+	ExternalLink,
+	Heart,
+	MapPin,
+	Share2,
+	TriangleAlert,
+} from "lucide-react";
 import { useState } from "react";
 import {
 	Aside,
@@ -21,6 +28,7 @@ import {
 	AccordionItem,
 	AccordionTrigger,
 } from "#/components/ui/accordion";
+import { Alert, AlertDescription, AlertTitle } from "#/components/ui/alert";
 import { Badge } from "#/components/ui/badge";
 import {
 	Breadcrumb,
@@ -39,7 +47,12 @@ import {
 } from "#/components/ui/tooltip";
 import {
 	BookingPanel,
+	ButtonLink,
+	cap,
+	DepartureLine,
+	formatMoney,
 	Gallery,
+	hasRoom,
 	Icon,
 	Includes,
 	Itinerary,
@@ -50,15 +63,31 @@ import {
 } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
 import { related, type TourDetail } from "#/data/tours";
+import { nextDeparture } from "#/lib/search";
 
-const MONTHS = [
-	{ value: "2027-03", label: "Marzo" },
-	{ value: "2027-04", label: "Abril" },
-	{ value: "2027-05", label: "Mayo" },
-	{ value: "any", label: "Cualquier mes" },
-];
+// Waitlist months: the tour's own season (from its first date, three months on), never a fixed list.
+const monthName = new Intl.DateTimeFormat("es-UY", { month: "long" });
+function waitlistMonths(first?: string) {
+	const [y, m] = (first || "").split("-").map(Number);
+	const months = y
+		? Array.from({ length: 3 }, (_, i) => {
+				const d = new Date(y, m - 1 + i, 1);
+				return {
+					value: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
+					label: cap(monthName.format(d)),
+				};
+			})
+		: [];
+	return [...months, { value: "any", label: "Cualquier mes" }];
+}
 
-export type TourSearch = { salida?: string; personas?: number };
+// Why checkout sent them back here (an old or edited link).
+export const AVISOS = ["fecha", "lugar", "grupo"] as const;
+export type TourSearch = {
+	salida?: string;
+	personas?: number;
+	aviso?: (typeof AVISOS)[number];
+};
 
 export default function TourPage({
 	detail,
@@ -74,6 +103,16 @@ export default function TourPage({
 	const [saved, setSaved] = useState(false);
 	const firstDay = detail.itinerary.findIndex((d) => d.stop === act);
 	const more = related(t);
+	// The date to lead with: the one picked in the search, else the next with room for the group.
+	const lead =
+		detail.departures.find(
+			(d) => d.id === search?.salida && d.status !== "soldout",
+		) || nextDeparture(t, { who: search?.personas || 1 });
+	// Only a date the group fits in (spots left, and the tour's group cap): otherwise the bar and
+	// title row fall back to "desde".
+	const who = search?.personas || 1;
+	const next =
+		lead && hasRoom(lead, who) && who <= t.groupSize ? lead : undefined;
 	const share = () => {
 		const data = { title: t.title, url: window.location.href };
 		if (navigator.share) navigator.share(data).catch(() => {});
@@ -97,6 +136,29 @@ export default function TourPage({
 			<TooltipContent>{label}</TooltipContent>
 		</Tooltip>
 	);
+	// Share and save: on the badge line, or as raised buttons over the photo on phones.
+	const actions = (overPhoto: boolean) => {
+		const cls = overPhoto
+			? "bg-card text-foreground shadow-raised hover:bg-card"
+			: undefined;
+		return (
+			<>
+				{iconAction("Compartir", <Share2 className="size-5" />, {
+					onClick: share,
+					className: cls,
+				})}
+				{iconAction(
+					"Guardar en favoritos",
+					<Heart className={saved ? "size-5 fill-current" : "size-5"} />,
+					{
+						"aria-pressed": saved,
+						onClick: () => setSaved(!saved),
+						className: cls,
+					},
+				)}
+			</>
+		);
+	};
 	return (
 		// Room at the bottom for the sticky booking bar below desktop.
 		<Page
@@ -131,6 +193,7 @@ export default function TourPage({
 				</Breadcrumb>
 				<Gallery
 					title={t.title}
+					actions={actions(true)}
 					photos={detail.photos.map((p) => ({
 						src: p.src,
 						thumb: p.thumb,
@@ -158,10 +221,8 @@ export default function TourPage({
 					}))}
 				/>
 				<div className="mt-8 flex flex-wrap items-end justify-between gap-4">
-					<div className="flex flex-col gap-2">
-						<Eyebrow>
-							{t.place} · {t.coords}
-						</Eyebrow>
+					<div className="flex min-w-0 flex-1 flex-col gap-2">
+						<Eyebrow>{t.place}</Eyebrow>
 						<H1 className="max-w-[16ch]">{t.title}</H1>
 						<div className="mt-2 flex flex-wrap items-center gap-2">
 							{soldOut ? (
@@ -172,26 +233,43 @@ export default function TourPage({
 							<a className={`${inlineLink} ml-2`} href="#opiniones">
 								★ {t.rating.replace(".", ",")} · {t.reviews} opiniones
 							</a>
+							{/* Wider screens: on the badge line. Phones: over the photo (see Gallery). */}
+							<div className="-my-2 ml-auto flex max-md:hidden">
+								{actions(false)}
+							</div>
 						</div>
 					</div>
-					<div className="flex gap-2">
-						{iconAction("Compartir", <Share2 className="size-5" />, {
-							onClick: share,
-						})}
-						{iconAction(
-							"Guardar en favoritos",
-							<Heart className={saved ? "size-5 fill-current" : "size-5"} />,
-							{ "aria-pressed": saved, onClick: () => setSaved(!saved) },
-						)}
-					</div>
+					{/* Desktop: date, price and the way to book, before the booking box scrolls into view. */}
+					{next ? (
+						<div className="hidden items-center gap-6 border-l pl-6 lg:flex">
+							<div className="flex flex-col gap-1">
+								<DepartureLine departure={next} />
+								<span className="font-display text-h3 whitespace-nowrap tabular-nums">
+									{formatMoney(next.price)}
+									<span className="font-sans text-small tracking-normal text-muted-foreground">
+										{" "}
+										por persona
+									</span>
+								</span>
+							</div>
+							<ButtonLink href="#reservar">
+								Ver fechas
+								<ArrowRight data-icon="inline-end" />
+							</ButtonLink>
+						</div>
+					) : null}
 				</div>
 				<ul
 					aria-label="Datos del tour"
-					className="mt-6 flex flex-wrap gap-x-8 gap-y-3 border-y py-4"
+					// Phones: two columns instead of five rows.
+					className="mt-6 grid grid-cols-2 gap-x-4 gap-y-3 border-y py-4 max-md:text-small md:flex md:flex-wrap md:gap-x-8"
 				>
 					{detail.facts.map((f) => (
-						<li key={f.icon} className="flex items-center gap-2">
-							<Icon name={f.icon} className="size-5 text-muted-foreground" />
+						<li key={f.icon} className="flex items-start gap-2 md:items-center">
+							<Icon
+								name={f.icon}
+								className="size-5 shrink-0 text-muted-foreground"
+							/>
 							{f.text}
 						</li>
 					))}
@@ -276,9 +354,34 @@ export default function TourPage({
 									<ReviewCard key={r.name} {...r} />
 								))}
 							</Grid>
+							{/* Say what is shown, so "128 opiniones" doesn't read as a missing list.
+							    ponytail: add "Ver más opiniones" (paged) once the reviews API exists. */}
+							{t.reviews > detail.reviews.length ? (
+								<p className="text-small text-muted-foreground">
+									Destacamos {detail.reviews.length} de las {t.reviews}{" "}
+									opiniones de viajeros de este tour.
+								</p>
+							) : null}
 						</section>
 					</Stack>
 					<Aside id="reservar" aria-label="Reserva" className="scroll-mt-6">
+						{search?.aviso ? (
+							<Alert>
+								<TriangleAlert />
+								<AlertTitle>
+									{search.aviso === "grupo"
+										? `Este tour es para grupos de hasta ${t.groupSize} personas`
+										: "Esa fecha ya no está disponible"}
+								</AlertTitle>
+								<AlertDescription>
+									{search.aviso === "grupo"
+										? "Para un grupo más grande, escribinos y lo armamos a medida."
+										: search.aviso === "lugar"
+											? `La salida que elegiste ya no tiene lugar para ${search.personas === 1 ? "1 persona" : `${search.personas} personas`}. Elegí otra fecha.`
+											: "La salida de tu link ya no está en el calendario. Elegí otra fecha."}
+								</AlertDescription>
+							</Alert>
+						) : null}
 						<BookingPanel
 							tourName={t.title}
 							priceFrom={t.price}
@@ -290,7 +393,7 @@ export default function TourPage({
 							defaultAdults={search?.personas}
 							waitingCount={detail.waitingCount}
 							alternativesHref="#parecidas"
-							months={MONTHS}
+							months={waitlistMonths(detail.departures[0]?.date)}
 							onJoin={() => new Promise((r) => setTimeout(r, 600))}
 							onReserve={(r) =>
 								navigate({
@@ -325,6 +428,7 @@ export default function TourPage({
 				) : null}
 				<StickyBookingBar
 					priceFrom={t.price}
+					departure={next}
 					note={soldOut ? "agotado" : undefined}
 					whatsapp={AGENCY.whatsapp}
 					message={`Hola, quiero consultar por ${t.title}.`}

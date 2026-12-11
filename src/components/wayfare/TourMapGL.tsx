@@ -205,13 +205,13 @@ export default function TourMapGL(p: TourMapProps) {
 	);
 	const list = groupItems.length > 0 && p.renderPopup && (
 		<section
-			aria-label={`${groupItems.length} salidas en esta zona`}
+			aria-label={`${groupItems.length} tours en esta zona`}
 			className="relative w-[372px] max-w-[calc(100vw-2rem)] rounded-lg bg-card shadow-lift"
 		>
 			{/* Scrolls inside, so the corner close button is not clipped */}
 			<div className="flex max-h-[min(420px,60dvh)] flex-col gap-2 overflow-auto p-3">
 				<p className="type-label py-1 pr-6 pl-1 text-muted-foreground">
-					{groupItems.length} salidas en esta zona
+					{groupItems.length} tours en esta zona
 				</p>
 				{groupItems.map((it) => (
 					<Fragment key={it.id}>{p.renderPopup?.(it)}</Fragment>
@@ -244,7 +244,7 @@ export default function TourMapGL(p: TourMapProps) {
 	return (
 		<section
 			ref={box}
-			aria-label={p.label || "Mapa de salidas"}
+			aria-label={p.label || "Mapa de tours"}
 			className={cn(
 				"relative isolate size-full min-h-90 overflow-hidden rounded-lg bg-muted shadow-[inset_0_0_0_1px_var(--line)]",
 				p.className,
@@ -317,7 +317,7 @@ export default function TourMapGL(p: TourMapProps) {
 								<button
 									type="button"
 									className="grid size-control-sm cursor-pointer place-items-center rounded-full bg-foreground text-small font-bold text-background shadow-[0_0_0_4px_rgb(255_255_255/0.55),var(--shadow-raised)] transition-[scale] duration-150 ease-wf hover:scale-108 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-									aria-label={`${n} salidas en esta zona`}
+									aria-label={`${n} tours en esta zona`}
 									onClick={(e) => {
 										e.stopPropagation();
 										const z = index.getClusterExpansionZoom(cid);
@@ -390,7 +390,7 @@ export default function TourMapGL(p: TourMapProps) {
 					<Minus className="size-5" />,
 				)}
 				{control(
-					"Ver todas las salidas",
+					"Ver todos los tours",
 					() => {
 						fitItems();
 						setMoved(false);
@@ -424,7 +424,7 @@ export default function TourMapGL(p: TourMapProps) {
 					role="status"
 					className="absolute top-1/2 left-1/2 z-5 max-w-80 -translate-1/2 rounded-md bg-card px-6 py-4 text-center text-small shadow-lift"
 				>
-					{p.empty || "No hay salidas para mostrar en el mapa."}
+					{p.empty || "No hay tours para mostrar en el mapa."}
 				</div>
 			) : null}
 		</section>

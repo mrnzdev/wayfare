@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { List, Map as MapIcon, Search, SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { H1 } from "#/components/page";
+import { H1, useStickySide } from "#/components/page";
 import { Page, TourCardFor } from "#/components/site";
 import { Button } from "#/components/ui/button";
 import {
@@ -35,6 +35,7 @@ import {
 	FilterSheet,
 	formatMoney,
 	formatRange,
+	plural,
 	SearchBar,
 	TourMap,
 	WhatsAppButton,
@@ -57,7 +58,8 @@ import {
 } from "#/lib/search";
 import { cn } from "#/lib/utils";
 
-const PAGE = 9;
+// Enough that a regional catalog shows whole; "Mostrar más" only once it really grows.
+const PAGE = 24;
 const DURATIONS: { value: Duration; label: string }[] = [
 	{ value: "", label: "Todas" },
 	{ value: "1", label: "1 día" },
@@ -151,30 +153,6 @@ function ChipFacet(p: {
 }
 
 const people = (n: number) => `${n} ${n === 1 ? "persona" : "personas"}`;
-
-/**
- * A sidebar that never scrolls on its own: pinned at the top while it fits the window; when it is
- * taller, it scrolls with the page until its bottom shows, then stays pinned there.
- */
-function useStickySide(gap = 24) {
-	const ref = useRef<HTMLElement>(null);
-	const [top, setTop] = useState(gap);
-	useEffect(() => {
-		const el = ref.current;
-		if (!el) return;
-		const update = () =>
-			setTop(Math.min(gap, window.innerHeight - el.offsetHeight - gap));
-		update();
-		const ro = new ResizeObserver(update);
-		ro.observe(el);
-		window.addEventListener("resize", update);
-		return () => {
-			ro.disconnect();
-			window.removeEventListener("resize", update);
-		};
-	}, [gap]);
-	return [ref, top] as const;
-}
 
 export default function SearchPage({ search }: { search: SalidasSearch }) {
 	const navigate = useNavigate({ from: "/salidas" });
@@ -406,7 +384,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 						<Search />
 					</EmptyMedia>
 					<EmptyTitle>
-						<h3>No hay salidas con esta combinación</h3>
+						<h3>No hay tours con esta combinación</h3>
 					</EmptyTitle>
 					<EmptyDescription>
 						{options.length
@@ -457,7 +435,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 			behavior: reduce ? "auto" : "smooth",
 		});
 	};
-	const countText = res.length === 1 ? "1 salida" : `${res.length} salidas`;
+	const countText = plural(res.length, "tour", "tours");
 
 	const mapItems = res.map((t) => ({
 		id: t.id,
@@ -472,10 +450,12 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 	return (
 		<Page current="salidas">
 			<div className="container-page">
-				<div className="flex flex-col gap-6 pt-12">
-					<H1>Salidas</H1>
+				{/* Map view on desktop: the map is the page, so the title steps aside and the map starts higher. */}
+				<div className={cn("flex flex-col gap-6 pt-12", isMap && "lg:pt-6")}>
+					<H1 className={cn(isMap && "lg:sr-only")}>Salidas</H1>
 					<SearchBar
 						key={barKey}
+						collapsible
 						suggestions={SUGGEST}
 						values={{
 							where: f.q,
@@ -501,7 +481,12 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 						}
 					/>
 				</div>
-				<div className="mt-8 flex min-h-control-sm flex-col items-stretch justify-between gap-x-4 gap-y-3 md:mt-12 md:flex-row md:flex-wrap md:items-center">
+				<div
+					className={cn(
+						"mt-8 flex min-h-control-sm flex-col items-stretch justify-between gap-x-4 gap-y-3 md:mt-12 md:flex-row md:flex-wrap md:items-center",
+						isMap && "lg:mt-6",
+					)}
+				>
 					<h2
 						id="srch-count"
 						ref={countRef}
@@ -538,6 +523,8 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 						<ToggleGroup
 							variant="segment"
 							aria-label="Vista"
+							// Below desktop the floating "Ver mapa / Ver lista" button switches views.
+							className="max-lg:hidden"
 							value={[f.view]}
 							onValueChange={(v) =>
 								v.length && set({ view: v[0] as Filters["view"] })
@@ -550,7 +537,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 								<MapIcon /> Mapa
 							</ToggleGroupItem>
 						</ToggleGroup>
-						<div className="flex items-center gap-2 max-md:basis-full">
+						<div className="flex items-center gap-2">
 							<span
 								id="sort-l"
 								className="text-small text-muted-foreground max-md:sr-only"
@@ -635,7 +622,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 									f.area ? (
 										// Searching an empty area is never a dead end.
 										<div className="flex flex-col items-center gap-3">
-											<p>No hay salidas en esta zona con estos filtros.</p>
+											<p>No hay tours en esta zona con estos filtros.</p>
 											<Button
 												size="sm"
 												variant="outline"
@@ -648,7 +635,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 											</Button>
 										</div>
 									) : (
-										"No hay salidas con estos filtros."
+										"No hay tours con estos filtros."
 									)
 								}
 								renderPopup={(it) => {
@@ -715,8 +702,12 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 														setShown(shown + PAGE);
 													}}
 												>
-													Mostrar {Math.min(PAGE, res.length - visible.length)}{" "}
-													salidas más
+													Mostrar{" "}
+													{plural(
+														Math.min(PAGE, res.length - visible.length),
+														"tour más",
+														"tours más",
+													)}
 												</Button>
 											) : null}
 										</div>
@@ -748,9 +739,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 					onClose={() => setSheetOpen(false)}
 					onClear={clearPanel}
 					canClear={panelCount > 0}
-					applyLabel={
-						res.length === 1 ? "Ver 1 salida" : `Ver ${res.length} salidas`
-					}
+					applyLabel={`Ver ${plural(res.length, "tour", "tours")}`}
 				>
 					{panel}
 				</FilterSheet>

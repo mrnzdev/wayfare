@@ -19,6 +19,7 @@ import {
 	ButtonLink,
 	formatDate,
 	Icon,
+	plural,
 	ReviewCard,
 	SearchBar,
 	WfLink,
@@ -28,6 +29,7 @@ import { AGENCY } from "#/data/agency";
 import { HERO, PHOTOS } from "#/data/photos";
 import { SUGGEST, TOURS, TYPES } from "#/data/tours";
 import {
+	facetCount,
 	nextDeparture,
 	results,
 	toFilters,
@@ -115,21 +117,21 @@ const REVIEWS = [
 export default function HomePage() {
 	const navigate = useNavigate();
 	const [types, setTypes] = useState<string[]>([]);
-	const list = TOURS.filter(
-		(t) =>
-			!t.soldOut && (!types.length || t.types.some((x) => types.includes(x))),
-	).slice(0, 6);
+	// "Próximas salidas" means soonest first: the same rules as /salidas sorted by next departure,
+	// so the chip counts match what the chips show.
+	const f = { ...toFilters({ orden: "date" }), types };
+	const list = results(f).slice(0, 6);
 	const opts = TYPES.map((o) => ({
 		value: o.value,
 		label: o.label,
-		count: TOURS.filter((t) => t.types.includes(o.value)).length,
+		count: facetCount(f, "types", (t) => t.types.includes(o.value)),
 	}));
 	return (
-		<Page current="destinos">
+		<Page current="">
 			<div className="container-page">
 				<section
 					aria-labelledby="hero-h"
-					className="grid items-center gap-8 pt-8 lg:grid-cols-2 lg:gap-16 lg:pt-12"
+					className="grid items-center gap-8 pt-8 lg:grid-cols-2 lg:gap-x-16 lg:pt-12"
 				>
 					<div className="flex flex-col gap-6">
 						<div className="flex flex-col gap-4">
@@ -154,7 +156,8 @@ export default function HomePage() {
 							reserva sin pagar por adelantado.
 						</Lead>
 					</div>
-					<div className="relative">
+					{/* Phones: the photo goes under the search, so "Buscar" makes the first screen. */}
+					<div className="relative max-lg:order-last">
 						<img
 							src={HERO.src}
 							srcSet={`${HERO.thumb} 800w, ${HERO.src} 1600w`}
@@ -184,29 +187,29 @@ export default function HomePage() {
 							) : null}
 						</WfLink>
 					</div>
+					<SearchBar
+						className="lg:col-span-2"
+						suggestions={SUGGEST}
+						when={WHEN}
+						onSearch={(v) =>
+							navigate({
+								to: "/salidas",
+								search: toSearch({
+									...toFilters({}),
+									q: v.where,
+									month: v.month,
+									from: v.from,
+									to: v.to,
+									who: Number(v.who) || 2,
+								}),
+							})
+						}
+						onSelectSuggestion={(o) =>
+							o.value &&
+							navigate({ to: "/tours/$slug", params: { slug: o.value } })
+						}
+					/>
 				</section>
-				<SearchBar
-					className="mt-8"
-					suggestions={SUGGEST}
-					when={WHEN}
-					onSearch={(v) =>
-						navigate({
-							to: "/salidas",
-							search: toSearch({
-								...toFilters({}),
-								q: v.where,
-								month: v.month,
-								from: v.from,
-								to: v.to,
-								who: Number(v.who) || 2,
-							}),
-						})
-					}
-					onSelectSuggestion={(o) =>
-						o.value &&
-						navigate({ to: "/tours/$slug", params: { slug: o.value } })
-					}
-				/>
 				<ul
 					aria-label="Por qué viajar con nosotros"
 					className="mt-12 grid grid-cols-1 gap-4 border-y py-6 text-small text-muted-foreground md:grid-cols-2 md:gap-6 lg:grid-cols-4"
@@ -247,6 +250,8 @@ export default function HomePage() {
 							<ToggleGroupItem
 								key={o.value}
 								value={o.value}
+								// Like the search sidebar: no results, no chip (unless it is on, so it can be removed).
+								disabled={!o.count && !types.includes(o.value)}
 								className="group/chip"
 							>
 								{types.includes(o.value) ? <Check strokeWidth={2.4} /> : null}
@@ -258,7 +263,7 @@ export default function HomePage() {
 						))}
 					</ToggleGroup>
 					<p className="sr-only" aria-live="polite">
-						{list.length === 1 ? "1 salida" : `${list.length} salidas`}
+						{plural(list.length, "tour", "tours")}
 					</p>
 					<Grid>
 						{list.map((t) => (
@@ -284,7 +289,7 @@ export default function HomePage() {
 									className="absolute inset-0 -z-1 size-full object-cover"
 								/>
 								<span className="type-label">
-									{d.count === 1 ? "1 salida" : `${d.count} salidas`}
+									{plural(d.count, "tour", "tours")}
 								</span>
 								<strong className="font-display text-h3">{d.name}</strong>
 							</WfLink>
@@ -356,7 +361,7 @@ export default function HomePage() {
 					</div>
 				</Section>
 				<WhatsAppButton phone={AGENCY.whatsapp} floating className="lg:hidden">
-					WhatsApp
+					Consultar por WhatsApp
 				</WhatsAppButton>
 			</div>
 		</Page>

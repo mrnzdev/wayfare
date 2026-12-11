@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { cn } from "#/lib/utils";
 
 // Page layout primitives. Every page is built from these, so spacing, headings and
@@ -129,16 +129,45 @@ export function Split({ className, ...props }: Div) {
 		/>
 	);
 }
-export function Aside({ className, ...props }: React.ComponentProps<"aside">) {
+export function Aside({
+	className,
+	style,
+	...props
+}: React.ComponentProps<"aside">) {
+	// Taller than the window (booking box on a laptop): it scrolls until its main action shows.
+	const [ref, top] = useStickySide();
 	return (
 		<aside
-			className={cn(
-				"flex min-w-0 flex-col gap-4 lg:sticky lg:top-6",
-				className,
-			)}
+			ref={ref}
+			className={cn("flex min-w-0 flex-col gap-4 lg:sticky", className)}
+			style={{ top, ...style }}
 			{...props}
 		/>
 	);
+}
+
+/**
+ * A sidebar that never scrolls on its own: pinned at the top while it fits the window; when it is
+ * taller, it scrolls with the page until its bottom shows, then stays pinned there.
+ */
+export function useStickySide(gap = 24) {
+	const ref = useRef<HTMLElement>(null);
+	const [top, setTop] = useState(gap);
+	useEffect(() => {
+		const el = ref.current;
+		if (!el) return;
+		const update = () =>
+			setTop(Math.min(gap, window.innerHeight - el.offsetHeight - gap));
+		update();
+		const ro = new ResizeObserver(update);
+		ro.observe(el);
+		window.addEventListener("resize", update);
+		return () => {
+			ro.disconnect();
+			window.removeEventListener("resize", update);
+		};
+	}, [gap]);
+	return [ref, top] as const;
 }
 
 /** Vertical rhythm inside a column: 48px between blocks (`sub`: 24px). */
