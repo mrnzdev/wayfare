@@ -418,7 +418,9 @@ export default function TourPage({
 								{detail.faq.map((q) => (
 									<AccordionItem key={q.title} value={q.title}>
 										<AccordionTrigger>{q.title}</AccordionTrigger>
-										<AccordionContent>{q.content}</AccordionContent>
+										<AccordionContent hiddenUntilFound>
+											{q.content}
+										</AccordionContent>
 									</AccordionItem>
 								))}
 							</Accordion>

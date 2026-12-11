@@ -186,7 +186,7 @@ ${list || "Todavía no hay tours publicados."}
 
 ## Preguntas frecuentes
 
-${agency.faq.map((q) => `### ${q.title}\n\n${q.content}`).join("\n\n")}
+${faqMarkdown(agency)}
 
 ## Contacto
 
@@ -234,11 +234,18 @@ ${t.departures.length ? t.departures.map(departureLine).join("\n") : "Sin fechas
 
 ${open.length ? `Para reservar: ${origin}/tours/${t.id} (el viajero completa sus datos y paga con Mercado Pago).` : `Sin lugares por ahora: en ${origin}/tours/${t.id} se puede pedir aviso cuando abran fechas.`}
 
+## Preguntas frecuentes
+
+${faqMarkdown(agency)}
+
 ## Contacto
 
 ${contactLines(agency)}
 `;
 }
+
+const faqMarkdown = (agency: Agency) =>
+	agency.faq.map((q) => `### ${q.title}\n\n${q.content}`).join("\n\n");
 
 /** The body of a 404 for agents: what happened and where to go instead. */
 export function notFoundMarkdown(origin: string, path: string) {

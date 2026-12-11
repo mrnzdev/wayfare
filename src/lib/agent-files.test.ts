@@ -108,6 +108,7 @@ test("tour Markdown lists every date, sold-out ones marked", () => {
 	assert.match(m, /- Traslados/);
 	assert.doesNotMatch(m, /Qué no incluye/);
 	assert.match(m, /2027-02-12: \$ 22\.400 por persona, agotada/);
+	assert.match(m, /## Preguntas frecuentes\n\n### ¿Qué pasa si llueve\?\n\n\S/);
 });
 
 test("404 Markdown names the address and links somewhere useful", () => {
