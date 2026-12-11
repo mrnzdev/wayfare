@@ -104,8 +104,8 @@ test("URL round-trip drops defaults and invalid values", () => {
 });
 
 test("Uruguayan formats", () => {
-	assert.equal(formatMoney(1450), "U$S 1.450");
-	assert.equal(formatMoney(58000, "UYU"), "$ 58.000");
+	assert.equal(formatMoney(58000), "$ 58.000");
+	assert.equal(formatMoney(1450, "USD"), "U$S 1.450");
 	assert.equal(formatDate("2027-01-15"), "vie 15 ene");
 	assert.equal(normalize("José"), "jose");
 	assert.equal(formatRange("2027-01-02", "2027-01-06"), "2 – 6 ene");

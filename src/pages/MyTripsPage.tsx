@@ -41,7 +41,7 @@ const UPCOMING = [
 		countdown: "En 12 días",
 		status: "Confirmada",
 		statusTone: "lagoon",
-		note: "Pagás en 6 cuotas de U$S 173. La próxima se cobra el vie 15 ene.",
+		note: "Pagás en 6 cuotas de $ 6.900. La próxima se cobra el vie 15 ene.",
 	},
 	{
 		tour: "polonio",

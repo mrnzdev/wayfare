@@ -86,7 +86,7 @@ scripts/seed.ts             Catálogo de ejemplo → base D1 local
 
   `src/lib/brand.ts` deriva el resto en claro y oscuro (presionado, texto sobre la marca, texto de marca sobre el fondo) y garantiza el contraste: 4,5:1 para texto y 3:1 para la marca sobre el fondo oscuro. En claro se respeta el color exacto salvo que su texto no se lea. Llega como un `<style>` en el `<head>` (sin parpadeo). Colores que no sean `#rrggbb`, nombres de fuente con caracteres raros o una hoja que no sea `https` se ignoran. La fuente mono (etiquetas, códigos) es siempre la del design system.
 - **Fotos:** `public/photos/<tour>/<n>.jpg` (1600 px) y `<n>-sm.jpg` (800 px), de Wikimedia Commons con licencias CC. Autor, licencia y texto alternativo viven en `src/data/photos.ts`; las licencias BY/BY-SA exigen mantener `/creditos` y el crédito en la galería.
-- **Español rioplatense con voseo**, montos `U$S 1.450`, fechas `vie 15 ene` (ver `components/wayfare/lib.ts`).
+- **Español rioplatense con voseo**, montos en pesos `$ 19.600`, fechas `vie 15 ene` (ver `components/wayfare/lib.ts`).
 
 ## Mapas
 

@@ -7,10 +7,10 @@ export function hasRoom(d: { status?: string; spotsLeft?: number }, n: number) {
 	);
 }
 
-// Uruguayan conventions: U$S for dollars, $ for pesos, dot as thousands separator.
+// Uruguayan conventions: $ for pesos (the site's currency), U$S for dollars, dot as thousands separator.
 export function formatMoney(n: number | string, currency?: Currency) {
 	if (typeof n !== "number") return n;
-	return (currency === "UYU" ? "$ " : "U$S ") + formatNumber(n);
+	return (currency === "USD" ? "U$S " : "$ ") + formatNumber(n);
 }
 
 /** "1.248": dot thousands, also for 4 digits (Intl's es locales leave those ungrouped). */

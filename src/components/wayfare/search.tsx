@@ -529,7 +529,7 @@ export function SearchBar(p: {
 
 export function FilterGroup(p: {
 	title: ReactNode;
-	/** The group's current value, shown beside the title (e.g. "Hasta U$S 600"). */
+	/** The group's current value, shown beside the title (e.g. "Hasta $ 20.000"). */
 	summary?: ReactNode;
 	children?: ReactNode;
 	className?: string;

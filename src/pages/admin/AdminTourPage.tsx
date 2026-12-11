@@ -308,8 +308,8 @@ export default function AdminTourPage({
 							[
 								["days", "Días"],
 								["groupSize", "Grupo máximo"],
-								["price", "Precio desde (U$S por persona)"],
-								["childPrice", "Precio menores (U$S)"],
+								["price", "Precio desde ($ por persona)"],
+								["childPrice", "Precio menores ($)"],
 								["rating", "Puntuación (0 a 5)"],
 								["reviews", "Cantidad de opiniones"],
 							] as const

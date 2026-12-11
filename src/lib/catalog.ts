@@ -216,7 +216,7 @@ export function priceRange(tours: Tour[]) {
 	const prices = tours.map((t) => t.price);
 	if (!prices.length) return { min: 0, max: 0 };
 	return {
-		min: Math.floor(Math.min(...prices) / 10) * 10,
-		max: Math.ceil(Math.max(...prices) / 50) * 50,
+		min: Math.floor(Math.min(...prices) / 100) * 100,
+		max: Math.ceil(Math.max(...prices) / 500) * 500,
 	};
 }

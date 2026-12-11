@@ -342,7 +342,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 				<Slider
 					min={prices.min}
 					max={prices.max}
-					step={10}
+					step={100}
 					value={[Math.min(f.price, prices.max)]}
 					onValueChange={(v) => {
 						const p = (v as number[])[0];

@@ -118,7 +118,7 @@ export function checkTour(raw: unknown): Checked<TourInput> {
 			days: int("days", 1, 30, "Días"),
 			groupSize: int("groupSize", 1, 100, "Grupo máximo"),
 			...(pace ? { pace } : {}),
-			price: int("price", 1, 100_000, "Precio desde"),
+			price: int("price", 1, 2_000_000, "Precio desde"),
 			rating,
 			reviews: int("reviews", 0, 1_000_000, "Opiniones"),
 			tone,
@@ -134,7 +134,7 @@ export function checkTour(raw: unknown): Checked<TourInput> {
 				text: m.text("text", 0, 300, "Detalle del encuentro"),
 				map: m.text("map", 2, 120, "Búsqueda en el mapa"),
 			},
-			childPrice: int("childPrice", 0, 100_000, "Precio menores"),
+			childPrice: int("childPrice", 0, 2_000_000, "Precio menores"),
 		},
 	};
 	return Object.keys(errors).length
@@ -170,7 +170,7 @@ export function checkDeparture(raw: unknown): Checked<DepartureInput> {
 		tourId,
 		date: start,
 		...(end ? { endDate: end } : {}),
-		price: int("price", 1, 100_000, "Precio"),
+		price: int("price", 1, 2_000_000, "Precio"),
 		status,
 		capacity: int("capacity", 1, 500, "Lugares"),
 	};
