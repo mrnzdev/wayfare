@@ -5,7 +5,7 @@ import { AGENCY } from "#/data/agency";
 import { accessToken, isSameOrigin, verifyAccessJwt } from "#/lib/access";
 import type { BookingStatus, Contact, Payment } from "#/lib/bookings";
 import { parseCoords, type Tour, type TourContent } from "#/lib/catalog";
-import { type ManifestBooking, manifest } from "#/lib/manifest";
+import { type ManifestBooking, manifest, type Seats } from "#/lib/manifest";
 import {
 	checkDeparture,
 	checkTour,
@@ -69,20 +69,27 @@ export const adminTours = createServerFn().handler(
 /** The tour, its page content, and its departures as stored (capacity, what staff set, seats booked). */
 export type AdminTourDetail = AdminTour & {
 	content: TourContent;
-	departures: DepartureRow[];
+	departures: (DepartureRow & { seats: Seats })[];
 };
 
 export const adminTour = createServerFn()
 	.validator((id: unknown) => String(id).slice(0, 80))
 	.handler(async ({ data: id }): Promise<AdminTourDetail | null> => {
 		await requireAdmin(false);
-		const [r] = await loadTours({ published: false, upcoming: false, id });
+		const [[r], byDep] = await Promise.all([
+			loadTours({ published: false, upcoming: false, id }),
+			bookingsByDeparture({ tourId: id }),
+		]);
+		const now = new Date().toISOString();
 		return r
 			? {
 					tour: r.tour,
 					published: r.row.published === 1,
 					content: JSON.parse(r.row.content) as TourContent,
-					departures: r.departures,
+					departures: r.departures.map((d) => ({
+						...d,
+						seats: manifest(d.capacity, byDep.get(d.id) ?? [], now).seats,
+					})),
 				}
 			: null;
 	});
@@ -428,24 +435,23 @@ export type AdminDeparture = {
 } & ReturnType<typeof manifest>;
 
 /** Departures from today on (the next 60), each with its seats by state and who's booked. */
-export const adminDepartures = createServerFn().handler(
-	async (): Promise<AdminDeparture[]> => {
-		await requireAdmin(false);
+/** Live bookings (not cancelled) by departure: from a date on, or of one tour. */
+const bookingsByDeparture = createServerOnlyFn(
+	async (where: { from: string } | { tourId: string }) => {
 		const DB = await db();
-		const [deps, books] = await DB.batch([
-			DB.prepare(
-				`SELECT d.*, json_extract(t.data, '$.title') AS tour_title, t.published
-				 FROM departures d JOIN tours t ON t.agency_id = d.agency_id AND t.id = d.tour_id
-				 WHERE d.agency_id = ?1 AND d.date >= ?2 ORDER BY d.date, tour_title LIMIT 60`,
-			).bind(AGENCY.id, today()),
-			DB.prepare(
-				`SELECT b.* FROM bookings b
-				 JOIN departures d ON d.agency_id = b.agency_id AND d.id = b.departure_id
-				 WHERE b.agency_id = ?1 AND d.date >= ?2 AND b.status != 'cancelled'`,
-			).bind(AGENCY.id, today()),
-		]);
+		const [col, value] =
+			"from" in where
+				? ["d.date >=", where.from]
+				: ["d.tour_id =", where.tourId];
+		const { results } = await DB.prepare(
+			`SELECT b.* FROM bookings b
+			 JOIN departures d ON d.agency_id = b.agency_id AND d.id = b.departure_id
+			 WHERE b.agency_id = ?1 AND ${col} ?2 AND b.status != 'cancelled'`,
+		)
+			.bind(AGENCY.id, value)
+			.all<Record<string, unknown>>();
 		const byDep = new Map<string, ManifestBooking[]>();
-		for (const r of books.results as Record<string, unknown>[]) {
+		for (const r of results) {
 			const b: ManifestBooking = {
 				id: String(r.id),
 				code: String(r.code),
@@ -460,8 +466,26 @@ export const adminDepartures = createServerFn().handler(
 			};
 			byDep.set(b.departureId, [...(byDep.get(b.departureId) ?? []), b]);
 		}
+		return byDep;
+	},
+);
+
+export const adminDepartures = createServerFn().handler(
+	async (): Promise<AdminDeparture[]> => {
+		await requireAdmin(false);
+		const DB = await db();
+		const [{ results: deps }, byDep] = await Promise.all([
+			DB.prepare(
+				`SELECT d.*, json_extract(t.data, '$.title') AS tour_title, t.published
+				 FROM departures d JOIN tours t ON t.agency_id = d.agency_id AND t.id = d.tour_id
+				 WHERE d.agency_id = ?1 AND d.date >= ?2 ORDER BY d.date, tour_title LIMIT 60`,
+			)
+				.bind(AGENCY.id, today())
+				.all<Record<string, unknown>>(),
+			bookingsByDeparture({ from: today() }),
+		]);
 		const now = new Date().toISOString();
-		return (deps.results as Record<string, unknown>[]).map((d) => ({
+		return deps.map((d) => ({
 			id: String(d.id),
 			tourId: String(d.tour_id),
 			tourTitle: String(d.tour_title),

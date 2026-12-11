@@ -13,6 +13,7 @@ import {
 } from "#/components/ui/dialog";
 import { plural, WhatsAppIcon, waHref } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
+import type { Seats } from "#/lib/manifest";
 
 /** "2 adultos, 1 menor". */
 export const people = (adults: number, children: number) =>
@@ -143,4 +144,60 @@ export function deadline(iso: string, now = new Date().toISOString()) {
 	return dayOf.format(d) === dayOf.format(new Date(now))
 		? clock(iso)
 		: dayFmt.format(d).replace(/[.,]/g, "");
+}
+
+/** One mark per seat: paid, waiting for payment, free. Small groups make this literal. */
+export function SeatStrip({
+	seats,
+	className,
+}: {
+	seats: Seats;
+	className?: string;
+}) {
+	const marks = [
+		...Array<"paid">(Math.min(seats.paid, seats.capacity)).fill("paid"),
+		...Array<"pending">(
+			Math.max(0, Math.min(seats.pending, seats.capacity - seats.paid)),
+		).fill("pending"),
+		...Array<"free">(seats.free).fill("free"),
+	];
+	return (
+		<span
+			role="img"
+			aria-label={`${seats.paid} pagados, ${seats.pending} esperando pago, ${seats.free} libres, de ${seats.capacity}`}
+			className={`flex flex-wrap gap-1 ${className ?? ""}`}
+		>
+			{marks.map((m, i) => (
+				<span
+					// biome-ignore lint/suspicious/noArrayIndexKey: seats have no identity of their own
+					key={i}
+					data-seat={m}
+					className="size-2.5 rounded-full data-[seat=free]:shadow-[inset_0_0_0_1.5px_var(--line-strong)] data-[seat=paid]:bg-lagoon data-[seat=pending]:bg-brand/30 data-[seat=pending]:shadow-[inset_0_0_0_1.5px_var(--brand)]"
+				/>
+			))}
+		</span>
+	);
+}
+
+export function Legend() {
+	return (
+		<p className="flex flex-wrap gap-x-5 gap-y-1 text-small text-muted-foreground">
+			{(
+				[
+					["paid", "Pagado"],
+					["pending", "Esperando pago"],
+					["free", "Libre"],
+				] as const
+			).map(([m, label]) => (
+				<span key={m} className="inline-flex items-center gap-2">
+					<span
+						data-seat={m}
+						aria-hidden
+						className="size-2.5 rounded-full data-[seat=free]:shadow-[inset_0_0_0_1.5px_var(--line-strong)] data-[seat=paid]:bg-lagoon data-[seat=pending]:bg-brand/30 data-[seat=pending]:shadow-[inset_0_0_0_1.5px_var(--brand)]"
+					/>
+					{label}
+				</span>
+			))}
+		</p>
+	);
 }

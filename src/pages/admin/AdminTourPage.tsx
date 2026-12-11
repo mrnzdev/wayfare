@@ -1,8 +1,14 @@
-import { Link, useNavigate, useRouter } from "@tanstack/react-router";
+import {
+	Link,
+	useBlocker,
+	useNavigate,
+	useRouter,
+} from "@tanstack/react-router";
 import { ArrowLeft, ExternalLink, Trash2 } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { H1, H3 } from "#/components/page";
+import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import {
@@ -22,7 +28,14 @@ import {
 import { Switch } from "#/components/ui/switch";
 import { Textarea } from "#/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "#/components/ui/toggle-group";
-import { normalize } from "#/components/wayfare";
+import {
+	cap,
+	formatDate,
+	formatMoney,
+	formatRange,
+	normalize,
+	plural,
+} from "#/components/wayfare";
 import { TONES, TYPES } from "#/lib/catalog";
 import type { Errors } from "#/lib/tour-input";
 import {
@@ -32,7 +45,7 @@ import {
 	saveDeparture,
 	saveTour,
 } from "#/server/admin";
-import type { DepartureRow as StoredDeparture } from "#/server/catalog";
+import { Confirm, Legend, SeatStrip } from "./parts";
 
 const TONE_LABELS = {
 	brand: "Marca",
@@ -48,7 +61,7 @@ const PACE_ITEMS = [
 // What staff set. "Últimos lugares" and "Agotada" also show on their own when seats run low or out.
 const STATUS_ITEMS = [
 	{ value: "available", label: "Abierta" },
-	{ value: "guaranteed", label: "Salida garantizada" },
+	{ value: "guaranteed", label: "Garantizada" },
 	{ value: "soldout", label: "Cerrada" },
 ];
 
@@ -150,6 +163,15 @@ export default function AdminTourPage({
 	const router = useRouter();
 	const creating = !detail;
 	const [v, setV] = useState(() => formFrom(detail));
+	// What's stored, to tell whether there's anything to save (and to discard back to).
+	const [saved, setSaved] = useState(v);
+	const dirty = JSON.stringify(v) !== JSON.stringify(saved);
+	const leaving = useRef(false);
+	const blocker = useBlocker({
+		shouldBlockFn: () => dirty && !leaving.current,
+		enableBeforeUnload: () => dirty && !leaving.current,
+		withResolver: true,
+	});
 	const [slugTouched, setSlugTouched] = useState(!creating);
 	const [errors, setErrors] = useState<Errors>({});
 	const [saving, setSaving] = useState(false);
@@ -181,11 +203,14 @@ export default function AdminTourPage({
 			return;
 		}
 		setErrors({});
+		setSaved(v);
 		toast(
 			creating ? "Tour creado. Ahora sumale salidas." : "Cambios guardados.",
 		);
-		if (creating) navigate({ to: "/admin/tours/$id", params: { id: r.id } });
-		else await router.invalidate();
+		if (creating) {
+			leaving.current = true;
+			navigate({ to: "/admin/tours/$id", params: { id: r.id } });
+		} else await router.invalidate();
 	}
 
 	return (
@@ -500,25 +525,62 @@ export default function AdminTourPage({
 					</p>
 				</Card>
 
-				<div className="flex items-center gap-3">
+				{/* Stays in view while editing: what's unsaved, and the way to save it. */}
+				<div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-card p-2 pl-5 shadow-lift">
+					<span
+						className="flex flex-1 items-center gap-2 text-small text-muted-foreground"
+						aria-live="polite"
+					>
+						{creating ? (
+							"Las salidas se agregan después de crearlo."
+						) : dirty ? (
+							<>
+								<span className="size-2 rounded-full bg-brand" aria-hidden />
+								Hay cambios sin guardar
+							</>
+						) : (
+							"Todo guardado"
+						)}
+					</span>
+					{dirty && !creating ? (
+						<Button
+							type="button"
+							variant="ghost"
+							onClick={() => {
+								setV(saved);
+								setErrors({});
+							}}
+						>
+							Descartar
+						</Button>
+					) : null}
 					<Button
 						type="submit"
-						size="lg"
+						disabled={!creating && !dirty}
 						aria-busy={saving || undefined}
 						aria-disabled={saving || undefined}
 					>
 						{creating ? "Crear tour" : "Guardar cambios"}
 					</Button>
-					<span className="text-small text-muted-foreground">
-						{creating ? "Las salidas se agregan después de crearlo." : null}
-					</span>
 				</div>
 			</form>
 
+			<Confirm
+				action={blocker.status === "blocked" ? blocker : null}
+				busy={false}
+				danger
+				title={() => "¿Salir sin guardar?"}
+				text={() => "Los cambios que hiciste en este tour se pierden."}
+				confirm="Salir sin guardar"
+				keep="Seguir editando"
+				onConfirm={(b) => b.proceed?.()}
+				onClose={() => blocker.reset?.()}
+			/>
 			{detail ? (
 				<Departures
 					tourId={detail.tour.id}
 					days={detail.tour.days}
+					price={detail.tour.price}
 					groupSize={detail.tour.groupSize}
 					departures={detail.departures}
 				/>
@@ -527,6 +589,7 @@ export default function AdminTourPage({
 	);
 }
 
+type StoredDep = AdminTourDetail["departures"][number];
 type Dep = {
 	date: string;
 	endDate: string;
@@ -534,35 +597,145 @@ type Dep = {
 	status: string;
 	capacity: string;
 };
-const depForm = (d?: StoredDeparture, groupSize?: number): Dep => ({
-	date: d?.date ?? "",
-	endDate: d?.end_date ?? "",
-	price: d ? String(d.price) : "",
-	status: d?.status ?? "available",
-	capacity: String(d?.capacity ?? groupSize ?? ""),
+const depForm = (d: StoredDep): Dep => ({
+	date: d.date,
+	endDate: d.end_date ?? "",
+	price: String(d.price),
+	status: d.status,
+	capacity: String(d.capacity),
 });
 
-/** One departure as an editable row (also the "add" row when `departure` is missing). */
-function DepartureRow(p: {
+/** The fields a departure has, for editing one or adding new ones. */
+function DepartureFields(p: {
+	v: Dep & { until?: string };
+	set: (patch: Partial<Dep & { until: string }>) => void;
+	errors: Errors;
+	days: number;
+	weekly?: boolean;
+}) {
+	const { v, set, errors } = p;
+	return (
+		<div className="grid grid-cols-2 items-start gap-4 sm:grid-cols-3 lg:grid-cols-5">
+			<F label={p.weekly ? "Primera salida" : "Salida"} error={errors.date}>
+				{(id, d) => (
+					<Input
+						id={id}
+						type="date"
+						aria-describedby={d}
+						aria-invalid={!!errors.date || undefined}
+						value={v.date}
+						onChange={(e) => set({ date: e.target.value })}
+					/>
+				)}
+			</F>
+			{p.weekly ? (
+				<F label="Hasta" error={errors.until}>
+					{(id, d) => (
+						<Input
+							id={id}
+							type="date"
+							aria-describedby={d}
+							aria-invalid={!!errors.until || undefined}
+							value={v.until ?? ""}
+							onChange={(e) => set({ until: e.target.value })}
+						/>
+					)}
+				</F>
+			) : p.days > 1 ? (
+				<F
+					label="Regreso"
+					error={errors.endDate}
+					hint="Vacío: se calcula con los días del tour."
+				>
+					{(id, d) => (
+						<Input
+							id={id}
+							type="date"
+							aria-describedby={d}
+							aria-invalid={!!errors.endDate || undefined}
+							value={v.endDate}
+							onChange={(e) => set({ endDate: e.target.value })}
+						/>
+					)}
+				</F>
+			) : null}
+			<F label="Precio ($)" error={errors.price}>
+				{(id, d) => (
+					<Input
+						id={id}
+						inputMode="numeric"
+						aria-describedby={d}
+						aria-invalid={!!errors.price || undefined}
+						value={v.price}
+						onChange={(e) => set({ price: e.target.value })}
+					/>
+				)}
+			</F>
+			<F label="Lugares" error={errors.capacity}>
+				{(id, d) => (
+					<Input
+						id={id}
+						inputMode="numeric"
+						aria-describedby={d}
+						aria-invalid={!!errors.capacity || undefined}
+						value={v.capacity}
+						onChange={(e) => set({ capacity: e.target.value })}
+					/>
+				)}
+			</F>
+			<F label="Estado" error={errors.status}>
+				{(id) => (
+					<Select
+						items={STATUS_ITEMS}
+						value={v.status}
+						onValueChange={(x) => x && set({ status: x as string })}
+					>
+						<SelectTrigger id={id} className="w-full">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{STATUS_ITEMS.map((o) => (
+								<SelectItem key={o.value} value={o.value}>
+									{o.label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				)}
+			</F>
+		</div>
+	);
+}
+
+/** One departure: how full it is at a glance; "Editar" opens its fields right there. */
+function DepartureItem(p: {
 	tourId: string;
 	days: number;
-	groupSize: number;
-	departure?: StoredDeparture;
+	d: StoredDep;
 	past?: boolean;
 }) {
 	const router = useRouter();
-	const [v, setV] = useState(() => depForm(p.departure, p.groupSize));
+	const [editing, setEditing] = useState(false);
+	const [v, setV] = useState(() => depForm(p.d));
 	const [errors, setErrors] = useState<Errors>({});
 	const [busy, setBusy] = useState(false);
-	const dirty =
-		JSON.stringify(v) !== JSON.stringify(depForm(p.departure, p.groupSize));
-	async function save() {
+	const [asking, setAsking] = useState<StoredDep | null>(null);
+	const editRef = useRef<HTMLButtonElement>(null);
+	const taken = p.d.seats.paid + p.d.seats.pending;
+	const close = () => {
+		setEditing(false);
+		setErrors({});
+		setV(depForm(p.d));
+		requestAnimationFrame(() => editRef.current?.focus());
+	};
+	async function save(e: React.FormEvent) {
+		e.preventDefault();
 		setBusy(true);
 		const r = await run(() =>
 			saveDeparture({
 				data: {
 					tourId: p.tourId,
-					...(p.departure ? { id: p.departure.id } : {}),
+					id: p.d.id,
 					...v,
 					endDate: v.endDate || undefined,
 				},
@@ -571,291 +744,264 @@ function DepartureRow(p: {
 		setBusy(false);
 		if (!r) return;
 		if (!r.ok) return setErrors(r.errors);
+		toast("Salida guardada.");
+		setEditing(false);
 		setErrors({});
-		toast(p.departure ? "Salida guardada." : "Salida agregada.");
-		if (!p.departure) setV(depForm(undefined, p.groupSize));
 		await router.invalidate();
 	}
-	async function remove() {
-		if (
-			!p.departure ||
-			!window.confirm("¿Borrar esta salida? No se puede deshacer.")
-		)
-			return;
+	async function remove(d: StoredDep) {
 		setBusy(true);
 		const r = await run(() =>
-			deleteDeparture({ data: { tourId: p.tourId, id: p.departure?.id } }),
+			deleteDeparture({ data: { tourId: p.tourId, id: d.id } }),
 		);
 		setBusy(false);
+		setAsking(null);
 		if (r?.ok) {
 			toast("Salida borrada.");
 			await router.invalidate();
 		} else if (r?.error) toast.error(r.error);
 	}
-	const input = (k: keyof Dep, label: string, type = "text") => (
-		<Input
-			aria-label={label}
-			aria-invalid={!!errors[k] || undefined}
-			type={type}
-			inputMode={type === "text" ? "numeric" : undefined}
-			value={v[k]}
-			onChange={(e) => setV({ ...v, [k]: e.target.value })}
-			className="h-control-sm"
-		/>
-	);
-	const problems = Object.values(errors);
 	return (
-		<tr className={p.past ? "text-muted-foreground" : undefined}>
-			<td className="px-2 py-2">{input("date", "Salida", "date")}</td>
-			<td className="px-2 py-2">
-				{p.days > 1 ? (
-					input("endDate", "Regreso (vacío: se calcula)", "date")
-				) : (
-					<span className="px-2">—</span>
-				)}
-			</td>
-			<td className="w-28 px-2 py-2">{input("price", "Precio")}</td>
-			<td className="px-2 py-2">
-				<Select
-					items={STATUS_ITEMS}
-					value={v.status}
-					onValueChange={(x) => x && setV({ ...v, status: x as string })}
-				>
-					<SelectTrigger
-						size="sm"
-						aria-label="Estado"
-						className="w-full min-w-44"
-					>
-						<SelectValue />
-					</SelectTrigger>
-					<SelectContent>
-						{STATUS_ITEMS.map((o) => (
-							<SelectItem key={o.value} value={o.value}>
-								{o.label}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
-			</td>
-			<td className="w-24 px-2 py-2">{input("capacity", "Lugares")}</td>
-			<td className="px-2 py-2 tabular-nums">
-				{p.departure ? (
-					<span
-						className={
-							p.departure.booked >= p.departure.capacity
-								? "font-semibold text-brand-text"
-								: undefined
-						}
-					>
-						{p.departure.booked} / {p.departure.capacity}
+		<li className={p.past ? "text-muted-foreground" : undefined}>
+			<div className="grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-2 px-4 py-4 sm:grid-cols-[minmax(9rem,1fr)_2fr_auto_auto] sm:px-5">
+				<span className="flex flex-col gap-1">
+					<span className="font-semibold">
+						{cap(formatRange(p.d.date, p.d.end_date ?? undefined))}
 					</span>
-				) : (
-					<span className="text-muted-foreground">—</span>
-				)}
-			</td>
-			<td className="px-2 py-2">
-				<div className="flex items-center gap-1">
-					<Button
-						size="sm"
-						variant={p.departure ? "outline" : "default"}
-						disabled={busy || (p.departure && !dirty)}
-						onClick={save}
-					>
-						{p.departure ? "Guardar" : "Agregar"}
-					</Button>
-					{p.departure ? (
-						<Button
-							size="icon-sm"
-							variant="ghost"
-							disabled={busy}
-							onClick={remove}
-							aria-label="Borrar salida"
-						>
-							<Trash2 />
-						</Button>
+					{p.d.status === "guaranteed" ? (
+						<Badge>Garantizada</Badge>
+					) : p.d.status === "soldout" ? (
+						<Badge variant="outline">Cerrada</Badge>
 					) : null}
-				</div>
-				{problems.length ? (
-					<p role="alert" className="mt-1 max-w-56 text-small text-destructive">
-						{problems.join(" ")}
+				</span>
+				<span className="col-span-2 row-start-2 flex flex-col gap-1.5 sm:col-span-1 sm:row-start-auto">
+					<SeatStrip seats={p.d.seats} />
+					<span className="text-small text-muted-foreground tabular-nums">
+						{taken
+							? `${taken} de ${p.d.capacity} reservados`
+							: `${p.d.capacity} lugares, ninguno reservado`}
+					</span>
+				</span>
+				<span className="tabular-nums max-sm:hidden">
+					{formatMoney(p.d.price)}
+				</span>
+				<Button
+					ref={editRef}
+					size="sm"
+					variant="outline"
+					aria-expanded={editing}
+					onClick={() => (editing ? close() : setEditing(true))}
+				>
+					{editing ? "Cerrar" : "Editar"}
+				</Button>
+			</div>
+			{editing ? (
+				<form
+					method="post"
+					onSubmit={save}
+					noValidate
+					className="flex flex-col gap-4 border-t bg-muted/30 px-4 py-5 sm:px-5"
+				>
+					<DepartureFields
+						v={v}
+						set={(x) => setV({ ...v, ...x })}
+						errors={errors}
+						days={p.days}
+					/>
+					<div className="flex flex-wrap items-center gap-2">
+						<Button type="submit" size="sm" disabled={busy}>
+							Guardar salida
+						</Button>
+						<Button type="button" size="sm" variant="ghost" onClick={close}>
+							Cancelar
+						</Button>
+						{taken ? (
+							<span className="ml-auto text-small text-muted-foreground">
+								Tiene reservas: para no vender más lugares, cerrala.
+							</span>
+						) : (
+							<Button
+								type="button"
+								size="sm"
+								variant="ghost"
+								className="ml-auto text-destructive"
+								disabled={busy}
+								onClick={() => setAsking(p.d)}
+							>
+								<Trash2 data-icon="inline-start" />
+								Borrar salida
+							</Button>
+						)}
+					</div>
+				</form>
+			) : null}
+			<Confirm
+				action={asking}
+				busy={busy}
+				danger
+				title={(d) => `¿Borrar la salida del ${formatDate(d.date)}?`}
+				text={() => "Deja de verse en el sitio. No se puede deshacer."}
+				confirm="Borrar salida"
+				keep="Volver"
+				onConfirm={remove}
+				onClose={() => setAsking(null)}
+			/>
+		</li>
+	);
+}
+
+/** Add one departure, or the same one every week for a season. */
+function AddDepartures(p: {
+	tourId: string;
+	days: number;
+	price: number;
+	groupSize: number;
+}) {
+	const router = useRouter();
+	const blank = {
+		date: "",
+		endDate: "",
+		until: "",
+		price: String(p.price || ""),
+		status: "available",
+		capacity: String(p.groupSize),
+	};
+	const [v, setV] = useState(blank);
+	const [weekly, setWeekly] = useState(false);
+	const [errors, setErrors] = useState<Errors>({});
+	const [busy, setBusy] = useState(false);
+	const weeklyId = useId();
+	async function add(e: React.FormEvent) {
+		e.preventDefault();
+		setBusy(true);
+		const { until, endDate, ...base } = v;
+		const r = await run<
+			{ ok: true; count?: number } | { ok: false; errors: Errors }
+		>(() =>
+			weekly
+				? addWeekly({ data: { tourId: p.tourId, ...base, until } })
+				: saveDeparture({
+						data: { tourId: p.tourId, ...base, endDate: endDate || undefined },
+					}),
+		);
+		setBusy(false);
+		if (!r) return;
+		if (!r.ok) return setErrors(r.errors);
+		setErrors({});
+		toast(
+			weekly
+				? `${plural(r.count ?? 0, "salida agregada", "salidas agregadas")}.`
+				: "Salida agregada.",
+		);
+		setV({ ...v, date: "", endDate: "", until: "" });
+		await router.invalidate();
+	}
+	return (
+		<form
+			method="post"
+			onSubmit={add}
+			noValidate
+			className="flex flex-col gap-5 rounded-lg border p-5"
+		>
+			<div className="flex flex-wrap items-start justify-between gap-4">
+				<div>
+					<H3 className="text-h3">Agregar salidas</H3>
+					<p className="text-small text-muted-foreground">
+						{weekly
+							? "Una salida por semana, el mismo día, hasta la fecha que elijas (60 como máximo)."
+							: "Una fecha. Para armar una temporada, repetila cada semana."}
 					</p>
-				) : null}
-			</td>
-		</tr>
+				</div>
+				<Field orientation="horizontal" className="w-auto gap-3">
+					<Switch
+						id={weeklyId}
+						checked={weekly}
+						onCheckedChange={(x) => {
+							setWeekly(x);
+							setErrors({});
+						}}
+					/>
+					<FieldLabel htmlFor={weeklyId}>Repetir cada semana</FieldLabel>
+				</Field>
+			</div>
+			<DepartureFields
+				v={v}
+				set={(x) => setV({ ...v, ...x })}
+				errors={errors}
+				days={p.days}
+				weekly={weekly}
+			/>
+			<Button type="submit" className="w-fit" disabled={busy}>
+				{weekly ? "Agregar salidas" : "Agregar salida"}
+			</Button>
+		</form>
 	);
 }
 
 function Departures(p: {
 	tourId: string;
 	days: number;
+	price: number;
 	groupSize: number;
-	departures: StoredDeparture[];
+	departures: StoredDep[];
 }) {
 	const today = new Date().toISOString().slice(0, 10);
+	const upcoming = p.departures.filter((d) => d.date >= today);
+	const past = p.departures.filter((d) => d.date < today).reverse();
 	return (
-		<section aria-labelledby="deps-h" className="mt-12 flex flex-col gap-6">
+		<section aria-labelledby="deps-h" className="mt-14 flex flex-col gap-5">
 			<div className="flex flex-col gap-2">
 				<H3 id="deps-h" className="text-h2">
 					Salidas
 				</H3>
-				<p className="text-muted-foreground">
-					Fechas, precio por persona y lugares a la venta. «Últimos lugares» y
-					«Agotada» se muestran solos según lo reservado; acá solo marcás si
-					está garantizada o la cerrás. Sin regreso, se calcula con los días del
-					tour.
+				<p className="max-w-prose text-muted-foreground">
+					«Últimos lugares» y «Agotada» se muestran solos según lo reservado;
+					acá marcás si está garantizada o la cerrás.
 				</p>
 			</div>
-			<div className="overflow-x-auto rounded-lg border">
-				<table className="w-full min-w-[900px] text-left text-small">
-					<thead className="border-b bg-muted/50 text-muted-foreground">
-						<tr>
-							{[
-								"Salida",
-								"Regreso",
-								"Precio",
-								"Estado",
-								"Lugares",
-								"Reservados",
-								"",
-							].map((h) => (
-								<th key={h} className="px-4 py-3 font-medium">
-									{h}
-								</th>
-							))}
-						</tr>
-					</thead>
-					<tbody className="[&>tr]:border-b">
-						{p.departures.map((d) => (
-							<DepartureRow
+			{upcoming.length ? (
+				<>
+					<Legend />
+					<ul className="divide-y rounded-lg border">
+						{upcoming.map((d) => (
+							<DepartureItem
+								key={`${d.id}-${d.date}-${d.price}-${d.capacity}-${d.status}-${d.end_date}`}
+								tourId={p.tourId}
+								days={p.days}
+								d={d}
+							/>
+						))}
+					</ul>
+				</>
+			) : (
+				<p className="rounded-lg border border-dashed p-6 text-muted-foreground">
+					No tiene fechas por delante: no se puede reservar. Agregá una abajo.
+				</p>
+			)}
+			<AddDepartures
+				tourId={p.tourId}
+				days={p.days}
+				price={p.price}
+				groupSize={p.groupSize}
+			/>
+			{past.length ? (
+				<details className="group rounded-lg border">
+					<summary className="cursor-pointer list-none rounded-lg px-5 py-4 font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+						Salidas pasadas ({past.length})
+					</summary>
+					<ul className="divide-y border-t">
+						{past.map((d) => (
+							<DepartureItem
 								key={d.id}
 								tourId={p.tourId}
 								days={p.days}
-								groupSize={p.groupSize}
-								departure={d}
-								past={d.date < today}
+								d={d}
+								past
 							/>
 						))}
-						<DepartureRow
-							key={`new-${p.departures.length}`}
-							tourId={p.tourId}
-							days={p.days}
-							groupSize={p.groupSize}
-						/>
-					</tbody>
-				</table>
-			</div>
-			<Weekly tourId={p.tourId} groupSize={p.groupSize} />
+					</ul>
+				</details>
+			) : null}
 		</section>
-	);
-}
-
-/** The same departure every week for a season. */
-function Weekly(p: { tourId: string; groupSize: number }) {
-	const router = useRouter();
-	const [v, setV] = useState({
-		date: "",
-		until: "",
-		price: "",
-		status: "available",
-		capacity: String(p.groupSize),
-	});
-	const [errors, setErrors] = useState<Errors>({});
-	const [busy, setBusy] = useState(false);
-	async function add(e: React.FormEvent) {
-		e.preventDefault();
-		setBusy(true);
-		const r = await run(() => addWeekly({ data: { tourId: p.tourId, ...v } }));
-		setBusy(false);
-		if (!r) return;
-		if (!r.ok) return setErrors(r.errors);
-		setErrors({});
-		toast(`${r.count} salidas agregadas.`);
-		setV({ ...v, date: "", until: "" });
-		await router.invalidate();
-	}
-	return (
-		<Card className="gap-4 px-6">
-			<div>
-				<H3 className="text-h3">Repetir cada semana</H3>
-				<p className="text-small text-muted-foreground">
-					Para armar una temporada de una vez: una salida por semana, el mismo
-					día, hasta la fecha que elijas (60 como máximo).
-				</p>
-			</div>
-			<form
-				method="post"
-				onSubmit={add}
-				noValidate
-				className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_7rem_6rem_minmax(11rem,1fr)_auto]"
-			>
-				<F label="Primera salida" error={errors.date}>
-					{(id) => (
-						<Input
-							id={id}
-							type="date"
-							value={v.date}
-							onChange={(e) => setV({ ...v, date: e.target.value })}
-						/>
-					)}
-				</F>
-				<F label="Hasta" error={errors.until}>
-					{(id) => (
-						<Input
-							id={id}
-							type="date"
-							value={v.until}
-							onChange={(e) => setV({ ...v, until: e.target.value })}
-						/>
-					)}
-				</F>
-				<F label="Precio" error={errors.price}>
-					{(id) => (
-						<Input
-							id={id}
-							inputMode="numeric"
-							value={v.price}
-							onChange={(e) => setV({ ...v, price: e.target.value })}
-						/>
-					)}
-				</F>
-				<F label="Lugares" error={errors.capacity}>
-					{(id) => (
-						<Input
-							id={id}
-							inputMode="numeric"
-							value={v.capacity}
-							onChange={(e) => setV({ ...v, capacity: e.target.value })}
-						/>
-					)}
-				</F>
-				<F label="Estado" error={errors.status}>
-					{(id) => (
-						<Select
-							items={STATUS_ITEMS}
-							value={v.status}
-							onValueChange={(x) => x && setV({ ...v, status: x as string })}
-						>
-							<SelectTrigger id={id} className="w-full">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								{STATUS_ITEMS.map((o) => (
-									<SelectItem key={o.value} value={o.value}>
-										{o.label}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					)}
-				</F>
-				<Button
-					type="submit"
-					className="lg:mt-[calc(var(--text-small--line-height)*1em+0.5rem)]"
-					disabled={busy}
-				>
-					Agregar salidas
-				</Button>
-			</form>
-		</Card>
 	);
 }

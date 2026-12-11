@@ -21,69 +21,14 @@ import {
 	plural,
 } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
-import {
-	type Passenger,
-	type Seats,
-	weekName,
-	weekStart,
-} from "#/lib/manifest";
+import { type Passenger, weekName, weekStart } from "#/lib/manifest";
 import type { AdminDeparture } from "#/server/admin";
-import { ContactActions, deadline, people } from "./parts";
+import { ContactActions, deadline, Legend, people, SeatStrip } from "./parts";
 
 const dayFmt = new Intl.DateTimeFormat("es-UY", { weekday: "short" });
 const monthFmt = new Intl.DateTimeFormat("es-UY", { month: "short" });
 // Standalone month names come capitalized ("Dic"); the panel writes them lowercase.
 const clean = (s: string) => s.replace(".", "").toLowerCase();
-
-/** One mark per seat: paid, waiting for payment, free. Small groups make this literal. */
-function SeatStrip({ seats, className }: { seats: Seats; className?: string }) {
-	const marks = [
-		...Array<"paid">(Math.min(seats.paid, seats.capacity)).fill("paid"),
-		...Array<"pending">(
-			Math.max(0, Math.min(seats.pending, seats.capacity - seats.paid)),
-		).fill("pending"),
-		...Array<"free">(seats.free).fill("free"),
-	];
-	return (
-		<span
-			role="img"
-			aria-label={`${seats.paid} pagados, ${seats.pending} esperando pago, ${seats.free} libres, de ${seats.capacity}`}
-			className={`flex flex-wrap gap-1 ${className ?? ""}`}
-		>
-			{marks.map((m, i) => (
-				<span
-					// biome-ignore lint/suspicious/noArrayIndexKey: seats have no identity of their own
-					key={i}
-					data-seat={m}
-					className="size-2.5 rounded-full data-[seat=free]:shadow-[inset_0_0_0_1.5px_var(--line-strong)] data-[seat=paid]:bg-lagoon data-[seat=pending]:bg-brand/30 data-[seat=pending]:shadow-[inset_0_0_0_1.5px_var(--brand)]"
-				/>
-			))}
-		</span>
-	);
-}
-
-function Legend() {
-	return (
-		<p className="flex flex-wrap gap-x-5 gap-y-1 text-small text-muted-foreground">
-			{(
-				[
-					["paid", "Pagado"],
-					["pending", "Esperando pago"],
-					["free", "Libre"],
-				] as const
-			).map(([m, label]) => (
-				<span key={m} className="inline-flex items-center gap-2">
-					<span
-						data-seat={m}
-						aria-hidden
-						className="size-2.5 rounded-full data-[seat=free]:shadow-[inset_0_0_0_1.5px_var(--line-strong)] data-[seat=paid]:bg-lagoon data-[seat=pending]:bg-brand/30 data-[seat=pending]:shadow-[inset_0_0_0_1.5px_var(--brand)]"
-					/>
-					{label}
-				</span>
-			))}
-		</p>
-	);
-}
 
 /** What the departure needs to say on the right: closed, full, or how many seats are left. */
 function Availability({ d }: { d: AdminDeparture }) {
