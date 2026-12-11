@@ -92,6 +92,7 @@ test("home Markdown: H1, tours with links, open dates only, contact", () => {
 	assert.doesNotMatch(m, /2027-02-12/);
 	assert.match(m, /## Contacto/);
 	assert.match(m, /llms\.txt/);
+	assert.match(m, /## Preguntas frecuentes\n\n### ¿Qué pasa si llueve\?\n\n\S/);
 });
 
 test("tour Markdown lists every date, sold-out ones marked", () => {

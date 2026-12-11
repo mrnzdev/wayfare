@@ -184,6 +184,10 @@ Se reserva en el sitio: elegís el tour y la fecha, completás los datos de los 
 
 ${list || "Todavía no hay tours publicados."}
 
+## Preguntas frecuentes
+
+${agency.faq.map((q) => `### ${q.title}\n\n${q.content}`).join("\n\n")}
+
 ## Contacto
 
 ${contactLines(agency)}

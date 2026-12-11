@@ -13,6 +13,12 @@ import {
 } from "#/components/page";
 import { Page, TourCardFor, useCatalog } from "#/components/site";
 import { Button } from "#/components/ui/button";
+import {
+	Accordion,
+	AccordionContent,
+	AccordionItem,
+	AccordionTrigger,
+} from "#/components/ui/accordion";
 import { Card } from "#/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "#/components/ui/toggle-group";
 import {
@@ -289,6 +295,22 @@ export default function HomePage() {
 							<ReviewCard key={r.name} rating={5} {...r} />
 						))}
 					</Rail>
+				</Section>
+
+				<Section id="preguntas" aria-labelledby="faq-h">
+					<SectionHeader id="faq-h" title="Preguntas frecuentes" />
+					{/* Answers stay in the page while closed (hidden="until-found"), so they're in the HTML and
+					    the browser's find opens them. */}
+					<Accordion className="max-w-3xl">
+						{AGENCY.faq.map((q) => (
+							<AccordionItem key={q.title} value={q.title}>
+								<AccordionTrigger>{q.title}</AccordionTrigger>
+								<AccordionContent hiddenUntilFound>
+									{q.content}
+								</AccordionContent>
+							</AccordionItem>
+						))}
+					</Accordion>
 				</Section>
 
 				<Section id="grupos" aria-labelledby="grp-h">
