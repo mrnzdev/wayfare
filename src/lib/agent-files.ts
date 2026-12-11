@@ -97,6 +97,49 @@ export function agencyJsonLd(agency: Agency, origin: string) {
 	};
 }
 
+/**
+ * schema.org Product (a tour) whose offer is the per-person price in pesos: an Offer when every
+ * open departure costs the same, an AggregateOffer with the range when they differ.
+ */
+export function tourJsonLd(
+	origin: string,
+	t: MarkdownTour,
+	description: string,
+	image?: string,
+) {
+	const open = t.departures.filter((d) => d.status !== "soldout");
+	const prices = open.length ? open.map((d) => d.price) : [t.price];
+	const low = Math.min(...prices);
+	const high = Math.max(...prices);
+	const url = `${origin}/tours/${t.id}`;
+	const common = {
+		priceCurrency: "UYU",
+		availability: open.length
+			? "https://schema.org/InStock"
+			: "https://schema.org/SoldOut",
+		url,
+	};
+	return {
+		"@context": "https://schema.org",
+		"@type": "Product",
+		name: t.title,
+		description,
+		url,
+		...(image ? { image: origin + image } : {}),
+		category: "Tour",
+		offers:
+			low === high
+				? { "@type": "Offer", price: low, ...common }
+				: {
+						"@type": "AggregateOffer",
+						lowPrice: low,
+						highPrice: high,
+						offerCount: open.length,
+						...common,
+					},
+	};
+}
+
 // ── Markdown for agents (Accept: text/markdown) ──────────────────────────────────────────────
 
 /** Whether the Accept header asks for Markdown at least as much as for HTML. */

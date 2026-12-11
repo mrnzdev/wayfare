@@ -9,6 +9,7 @@ import {
 	notFoundMarkdown,
 	prefersMarkdown,
 	sitemap,
+	tourJsonLd,
 	tourMarkdown,
 } from "./agent-files.ts";
 
@@ -117,4 +118,46 @@ test("404 Markdown names the address and links somewhere useful", () => {
 	assert.match(m, /`\/nada`/);
 	assert.match(m, /https:\/\/tours.example\/llms\.txt/);
 	assert.ok(m.length > 20);
+});
+
+test("tour JSON-LD: Product with a peso Offer from open departures only", () => {
+	const j = tourJsonLd(O, MD_TOUR, "Tres días.", "/photos/colonia/0.jpg");
+	assert.equal(j["@type"], "Product");
+	assert.equal(j.url, "https://tours.example/tours/colonia");
+	assert.equal(j.image, "https://tours.example/photos/colonia/0.jpg");
+	// The sold-out departure's higher price doesn't count.
+	assert.deepEqual(j.offers, {
+		"@type": "Offer",
+		price: 19600,
+		priceCurrency: "UYU",
+		availability: "https://schema.org/InStock",
+		url: "https://tours.example/tours/colonia",
+	});
+});
+
+test("tour JSON-LD: AggregateOffer for a price range, SoldOut with no open dates", () => {
+	const range = tourJsonLd(
+		O,
+		{
+			...MD_TOUR,
+			departures: [
+				{ date: "2027-01-08", price: 19600 },
+				{ date: "2027-03-05", price: 21000 },
+			],
+		},
+		"x",
+	);
+	assert.deepEqual(range.offers, {
+		"@type": "AggregateOffer",
+		lowPrice: 19600,
+		highPrice: 21000,
+		offerCount: 2,
+		priceCurrency: "UYU",
+		availability: "https://schema.org/InStock",
+		url: "https://tours.example/tours/colonia",
+	});
+	assert.equal("image" in range, false);
+	const none = tourJsonLd(O, { ...MD_TOUR, departures: [] }, "x");
+	assert.equal("price" in none.offers && none.offers.price, 19600);
+	assert.equal(none.offers.availability, "https://schema.org/SoldOut");
 });

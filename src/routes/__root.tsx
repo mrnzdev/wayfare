@@ -4,8 +4,6 @@ import {
 	Outlet,
 	Scripts,
 } from "@tanstack/react-router";
-import { createIsomorphicFn } from "@tanstack/react-start";
-import { getRequest } from "@tanstack/react-start/server";
 import { AppLink } from "#/components/site";
 import { Toaster } from "#/components/ui/sonner";
 import { TooltipProvider } from "#/components/ui/tooltip";
@@ -13,6 +11,7 @@ import { LinkProvider } from "#/components/wayfare";
 import { AGENCY, pageTitle } from "#/data/agency";
 import { agencyJsonLd } from "#/lib/agent-files";
 import { brandCss, fontsHref } from "#/lib/brand";
+import { siteOrigin } from "#/lib/site-origin";
 import { THEME_COLOR, THEME_SCRIPT } from "#/lib/theme";
 import NotFoundPage from "#/pages/NotFoundPage";
 import { getCatalog } from "#/server/catalog";
@@ -22,11 +21,6 @@ const isNotFound = (m?: { routeId: string; loaderData?: unknown }) =>
 	m?.routeId === "__root__" || (m?.routeId === "/tours/$slug" && !m.loaderData);
 
 const BRAND_CSS = brandCss(AGENCY.theme);
-
-/** The address this copy of the site is served from (production, staging or local). */
-const siteOrigin = createIsomorphicFn()
-	.server(() => new URL(getRequest().url).origin)
-	.client(() => location.origin);
 
 // The design system's display and body fonts, used unless the agency brings its own. The mono font
 // (labels, codes) is always the design system's.
