@@ -3,7 +3,7 @@
   "name": "wayfare",
   "compatibility_date": "2025-09-02",
   "compatibility_flags": ["nodejs_compat"],
-  "main": "@tanstack/react-start/server-entry",
+  "main": "src/server.ts",
   // Local dev works with this placeholder id. For production: `pnpm wrangler d1 create wayfare` and
   // paste the id it prints here.
   "d1_databases": [

@@ -524,21 +524,11 @@ export function ReviewCard(p: {
 			<figure className="flex flex-1 flex-col gap-4">
 				{p.rating ? (
 					<span
-						className="inline-flex gap-1"
+						className="stars"
 						role="img"
 						aria-label={`${decimal(p.rating)} de 5 estrellas`}
-					>
-						{[0, 1, 2, 3, 4].map((i) => (
-							<Star
-								key={i}
-								aria-hidden
-								className={cn(
-									"size-4 stroke-none",
-									i < n ? "fill-foreground" : "fill-line",
-								)}
-							/>
-						))}
-					</span>
+						style={{ "--filled": `${n * 20}px` } as React.CSSProperties}
+					/>
 				) : null}
 				<blockquote className="flex-1">
 					<p className="font-display text-h3">{p.quote}</p>

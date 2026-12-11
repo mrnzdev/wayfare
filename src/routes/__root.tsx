@@ -4,11 +4,14 @@ import {
 	Outlet,
 	Scripts,
 } from "@tanstack/react-router";
+import { createIsomorphicFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
 import { AppLink } from "#/components/site";
 import { Toaster } from "#/components/ui/sonner";
 import { TooltipProvider } from "#/components/ui/tooltip";
 import { LinkProvider } from "#/components/wayfare";
 import { AGENCY, pageTitle } from "#/data/agency";
+import { agencyJsonLd } from "#/lib/agent-files";
 import { brandCss, fontsHref } from "#/lib/brand";
 import { THEME_COLOR, THEME_SCRIPT } from "#/lib/theme";
 import NotFoundPage from "#/pages/NotFoundPage";
@@ -19,6 +22,11 @@ const isNotFound = (m?: { routeId: string; loaderData?: unknown }) =>
 	m?.routeId === "__root__" || (m?.routeId === "/tours/$slug" && !m.loaderData);
 
 const BRAND_CSS = brandCss(AGENCY.theme);
+
+/** The address this copy of the site is served from (production, staging or local). */
+const siteOrigin = createIsomorphicFn()
+	.server(() => new URL(getRequest().url).origin)
+	.client(() => location.origin);
 
 // The design system's display and body fonts, used unless the agency brings its own. The mono font
 // (labels, codes) is always the design system's.
@@ -47,10 +55,27 @@ export const Route = createRootRoute({
 			...(import.meta.env.VITE_STAGING
 				? [{ name: "robots", content: "noindex, nofollow" }]
 				: []),
+			{ property: "og:type", content: "website" },
+			{ property: "og:site_name", content: AGENCY.name },
+			{
+				property: "og:url",
+				content: `${siteOrigin()}${matches.at(-1)?.pathname ?? "/"}`,
+			},
+			{
+				property: "og:image",
+				content: `${siteOrigin()}/photos/${AGENCY.home.heroPhoto}/0.jpg`,
+			},
+			// Who runs the site, for search engines and agents.
+			{ "script:ld+json": agencyJsonLd(AGENCY, siteOrigin()) },
 			// Browser UI color (phones). One tag: the theme script sets it to the active theme.
 			{ name: "theme-color", content: THEME_COLOR.light },
 		],
 		links: [
+			// The page itself, without filters or booking parameters in the query.
+			{
+				rel: "canonical",
+				href: `${siteOrigin()}${matches.at(-1)?.pathname ?? "/"}`,
+			},
 			{ rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
 			{ rel: "preconnect", href: "https://fonts.googleapis.com" },
 			{

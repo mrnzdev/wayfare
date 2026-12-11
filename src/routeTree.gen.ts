@@ -13,11 +13,16 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as CheckoutRouteImport } from './routes/checkout'
 import { Route as ConfirmacionRouteImport } from './routes/confirmacion'
+import { Route as ContactoRouteImport } from './routes/contacto'
 import { Route as CreditosRouteImport } from './routes/creditos'
+import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
 import { Route as MisViajesRouteImport } from './routes/mis-viajes'
+import { Route as NosotrosRouteImport } from './routes/nosotros'
 import { Route as PagoSimuladoRouteImport } from './routes/pago-simulado'
+import { Route as PrivacidadRouteImport } from './routes/privacidad'
 import { Route as SalidasRouteImport } from './routes/salidas'
 import { Route as SistemaRouteImport } from './routes/sistema'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminReservasRouteImport } from './routes/admin.reservas'
 import { Route as ToursSlugRouteImport } from './routes/tours.$slug'
@@ -45,9 +50,19 @@ const ConfirmacionRoute = ConfirmacionRouteImport.update({
   path: '/confirmacion',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ContactoRoute = ContactoRouteImport.update({
+  id: '/contacto',
+  path: '/contacto',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CreditosRoute = CreditosRouteImport.update({
   id: '/creditos',
   path: '/creditos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LlmsDottxtRoute = LlmsDottxtRouteImport.update({
+  id: '/llms.txt',
+  path: '/llms.txt',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MisViajesRoute = MisViajesRouteImport.update({
@@ -55,9 +70,19 @@ const MisViajesRoute = MisViajesRouteImport.update({
   path: '/mis-viajes',
   getParentRoute: () => rootRouteImport,
 } as any)
+const NosotrosRoute = NosotrosRouteImport.update({
+  id: '/nosotros',
+  path: '/nosotros',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PagoSimuladoRoute = PagoSimuladoRouteImport.update({
   id: '/pago-simulado',
   path: '/pago-simulado',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacidadRoute = PrivacidadRouteImport.update({
+  id: '/privacidad',
+  path: '/privacidad',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SalidasRoute = SalidasRouteImport.update({
@@ -68,6 +93,11 @@ const SalidasRoute = SalidasRouteImport.update({
 const SistemaRoute = SistemaRouteImport.update({
   id: '/sistema',
   path: '/sistema',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
@@ -106,11 +136,16 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRouteWithChildren
   '/checkout': typeof CheckoutRoute
   '/confirmacion': typeof ConfirmacionRoute
+  '/contacto': typeof ContactoRoute
   '/creditos': typeof CreditosRoute
+  '/llms.txt': typeof LlmsDottxtRoute
   '/mis-viajes': typeof MisViajesRoute
+  '/nosotros': typeof NosotrosRoute
   '/pago-simulado': typeof PagoSimuladoRoute
+  '/privacidad': typeof PrivacidadRoute
   '/salidas': typeof SalidasRoute
   '/sistema': typeof SistemaRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin/reservas': typeof AdminReservasRoute
   '/tours/$slug': typeof ToursSlugRoute
   '/admin/': typeof AdminIndexRoute
@@ -122,11 +157,16 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/checkout': typeof CheckoutRoute
   '/confirmacion': typeof ConfirmacionRoute
+  '/contacto': typeof ContactoRoute
   '/creditos': typeof CreditosRoute
+  '/llms.txt': typeof LlmsDottxtRoute
   '/mis-viajes': typeof MisViajesRoute
+  '/nosotros': typeof NosotrosRoute
   '/pago-simulado': typeof PagoSimuladoRoute
+  '/privacidad': typeof PrivacidadRoute
   '/salidas': typeof SalidasRoute
   '/sistema': typeof SistemaRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin/reservas': typeof AdminReservasRoute
   '/tours/$slug': typeof ToursSlugRoute
   '/admin': typeof AdminIndexRoute
@@ -140,11 +180,16 @@ export interface FileRoutesById {
   '/admin': typeof AdminRouteWithChildren
   '/checkout': typeof CheckoutRoute
   '/confirmacion': typeof ConfirmacionRoute
+  '/contacto': typeof ContactoRoute
   '/creditos': typeof CreditosRoute
+  '/llms.txt': typeof LlmsDottxtRoute
   '/mis-viajes': typeof MisViajesRoute
+  '/nosotros': typeof NosotrosRoute
   '/pago-simulado': typeof PagoSimuladoRoute
+  '/privacidad': typeof PrivacidadRoute
   '/salidas': typeof SalidasRoute
   '/sistema': typeof SistemaRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin/reservas': typeof AdminReservasRoute
   '/tours/$slug': typeof ToursSlugRoute
   '/admin/': typeof AdminIndexRoute
@@ -159,11 +204,16 @@ export interface FileRouteTypes {
     | '/admin'
     | '/checkout'
     | '/confirmacion'
+    | '/contacto'
     | '/creditos'
+    | '/llms.txt'
     | '/mis-viajes'
+    | '/nosotros'
     | '/pago-simulado'
+    | '/privacidad'
     | '/salidas'
     | '/sistema'
+    | '/sitemap.xml'
     | '/admin/reservas'
     | '/tours/$slug'
     | '/admin/'
@@ -175,11 +225,16 @@ export interface FileRouteTypes {
     | '/'
     | '/checkout'
     | '/confirmacion'
+    | '/contacto'
     | '/creditos'
+    | '/llms.txt'
     | '/mis-viajes'
+    | '/nosotros'
     | '/pago-simulado'
+    | '/privacidad'
     | '/salidas'
     | '/sistema'
+    | '/sitemap.xml'
     | '/admin/reservas'
     | '/tours/$slug'
     | '/admin'
@@ -192,11 +247,16 @@ export interface FileRouteTypes {
     | '/admin'
     | '/checkout'
     | '/confirmacion'
+    | '/contacto'
     | '/creditos'
+    | '/llms.txt'
     | '/mis-viajes'
+    | '/nosotros'
     | '/pago-simulado'
+    | '/privacidad'
     | '/salidas'
     | '/sistema'
+    | '/sitemap.xml'
     | '/admin/reservas'
     | '/tours/$slug'
     | '/admin/'
@@ -210,11 +270,16 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRouteWithChildren
   CheckoutRoute: typeof CheckoutRoute
   ConfirmacionRoute: typeof ConfirmacionRoute
+  ContactoRoute: typeof ContactoRoute
   CreditosRoute: typeof CreditosRoute
+  LlmsDottxtRoute: typeof LlmsDottxtRoute
   MisViajesRoute: typeof MisViajesRoute
+  NosotrosRoute: typeof NosotrosRoute
   PagoSimuladoRoute: typeof PagoSimuladoRoute
+  PrivacidadRoute: typeof PrivacidadRoute
   SalidasRoute: typeof SalidasRoute
   SistemaRoute: typeof SistemaRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   ToursSlugRoute: typeof ToursSlugRoute
   ApiPagosMercadopagoRoute: typeof ApiPagosMercadopagoRoute
 }
@@ -249,11 +314,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConfirmacionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/contacto': {
+      id: '/contacto'
+      path: '/contacto'
+      fullPath: '/contacto'
+      preLoaderRoute: typeof ContactoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/creditos': {
       id: '/creditos'
       path: '/creditos'
       fullPath: '/creditos'
       preLoaderRoute: typeof CreditosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/llms.txt': {
+      id: '/llms.txt'
+      path: '/llms.txt'
+      fullPath: '/llms.txt'
+      preLoaderRoute: typeof LlmsDottxtRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/mis-viajes': {
@@ -263,11 +342,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MisViajesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/nosotros': {
+      id: '/nosotros'
+      path: '/nosotros'
+      fullPath: '/nosotros'
+      preLoaderRoute: typeof NosotrosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/pago-simulado': {
       id: '/pago-simulado'
       path: '/pago-simulado'
       fullPath: '/pago-simulado'
       preLoaderRoute: typeof PagoSimuladoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacidad': {
+      id: '/privacidad'
+      path: '/privacidad'
+      fullPath: '/privacidad'
+      preLoaderRoute: typeof PrivacidadRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/salidas': {
@@ -282,6 +375,13 @@ declare module '@tanstack/react-router' {
       path: '/sistema'
       fullPath: '/sistema'
       preLoaderRoute: typeof SistemaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/': {
@@ -350,11 +450,16 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRouteWithChildren,
   CheckoutRoute: CheckoutRoute,
   ConfirmacionRoute: ConfirmacionRoute,
+  ContactoRoute: ContactoRoute,
   CreditosRoute: CreditosRoute,
+  LlmsDottxtRoute: LlmsDottxtRoute,
   MisViajesRoute: MisViajesRoute,
+  NosotrosRoute: NosotrosRoute,
   PagoSimuladoRoute: PagoSimuladoRoute,
+  PrivacidadRoute: PrivacidadRoute,
   SalidasRoute: SalidasRoute,
   SistemaRoute: SistemaRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   ToursSlugRoute: ToursSlugRoute,
   ApiPagosMercadopagoRoute: ApiPagosMercadopagoRoute,
 }
