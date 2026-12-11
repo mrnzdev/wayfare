@@ -19,8 +19,6 @@ import {
 	formatRange,
 	isoToDate,
 	plural,
-	WhatsAppIcon,
-	waHref,
 } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
 import {
@@ -30,20 +28,8 @@ import {
 	weekStart,
 } from "#/lib/manifest";
 import type { AdminDeparture } from "#/server/admin";
+import { ContactActions, deadline, people } from "./parts";
 
-const people = (adults: number, children: number) =>
-	[
-		plural(adults, "adulto", "adultos"),
-		children ? plural(children, "menor", "menores") : "",
-	]
-		.filter(Boolean)
-		.join(", ");
-const timeFmt = new Intl.DateTimeFormat("es-UY", {
-	hour: "2-digit",
-	minute: "2-digit",
-	hourCycle: "h23",
-	timeZone: AGENCY.timeZone,
-});
 const dayFmt = new Intl.DateTimeFormat("es-UY", { weekday: "short" });
 const monthFmt = new Intl.DateTimeFormat("es-UY", { month: "short" });
 // Standalone month names come capitalized ("Dic"); the panel writes them lowercase.
@@ -172,7 +158,7 @@ function PassengerItem({ p, d }: { p: Passenger; d: AdminDeparture }) {
 					<Badge variant="destructive">Pago vencido</Badge>
 				) : (
 					<Badge variant="outline">
-						Paga hasta {timeFmt.format(new Date(p.holdUntil ?? ""))}
+						Paga hasta {deadline(p.holdUntil ?? "")}
 					</Badge>
 				)}
 			</div>
@@ -184,37 +170,14 @@ function PassengerItem({ p, d }: { p: Passenger; d: AdminDeparture }) {
 					Con {names.join(", ")}
 				</span>
 			) : null}
-			<div className="mt-1 flex items-center gap-1">
-				{c.phone ? (
-					<Button
-						size="sm"
-						variant="outline"
-						nativeButton={false}
-						render={
-							<a
-								href={waHref(c.phone, message)}
-								target="_blank"
-								rel="noopener noreferrer"
-							/>
-						}
-					>
-						<WhatsAppIcon data-icon="inline-start" />
-						{c.phone}
-					</Button>
-				) : null}
-				<Button
-					size="icon-sm"
-					variant="ghost"
-					nativeButton={false}
-					aria-label={`Email a ${c.name}`}
-					render={
-						<a
-							href={`mailto:${c.email}?subject=${encodeURIComponent(`Tu reserva ${p.code}`)}&body=${encodeURIComponent(message)}`}
-						/>
-					}
-				>
-					<Mail />
-				</Button>
+			<div className="mt-1">
+				<ContactActions
+					name={c.name}
+					email={c.email}
+					phone={c.phone}
+					subject={`Tu reserva ${p.code}`}
+					message={message}
+				/>
 			</div>
 		</li>
 	);
@@ -329,7 +292,7 @@ function ToDo({
 		waiting && {
 			text: `${plural(waiting, "persona espera", "personas esperan")} un lugar`,
 			hint: "Avisales cuando abras fechas.",
-			hash: "wait-h",
+			hash: "lista-de-espera",
 		},
 	].filter(Boolean) as { text: string; hint: string; hash?: string }[];
 	if (!items.length) return null;

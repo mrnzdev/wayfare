@@ -1,36 +1,28 @@
 import { Link, useRouter } from "@tanstack/react-router";
-import { Mail } from "lucide-react";
+import { Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { H1, H2, Lead } from "#/components/page";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
+import { Input } from "#/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "#/components/ui/toggle-group";
 import {
 	cap,
 	formatDate,
 	formatMoney,
+	normalize,
 	plural,
-	WhatsAppIcon,
-	waHref,
 } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
-import type { BookingStatus } from "#/lib/bookings";
 import {
 	type AdminBooking,
 	removeFromWaitlist,
 	setBookingStatus,
 	type WaitlistEntry,
 } from "#/server/admin";
+import { Confirm, ContactActions, deadline, people } from "./parts";
 
-const STATUS: Record<
-	Exclude<BookingStatus, "held">,
-	{ label: string; tone: "outline" | "lagoon" | "destructive" }
-> = {
-	received: { label: "Esperando pago", tone: "outline" },
-	confirmed: { label: "Pagada", tone: "lagoon" },
-	cancelled: { label: "Cancelada", tone: "destructive" },
-};
 // Mercado Pago's payment types, and "manual" for one staff marked as paid.
 const PAY: Record<string, string> = {
 	credit_card: "Tarjeta de crédito",
@@ -40,12 +32,147 @@ const PAY: Record<string, string> = {
 	ticket: "Abitab / Redpagos",
 	manual: "Marcada a mano",
 };
-const FILTERS = [
-	{ value: "received", label: "Esperando pago" },
+
+type View = "waiting" | "lapsed" | "confirmed" | "cancelled" | "all";
+const VIEWS: { value: View; label: string }[] = [
+	{ value: "waiting", label: "Esperando pago" },
+	{ value: "lapsed", label: "Pago vencido" },
 	{ value: "confirmed", label: "Pagadas" },
 	{ value: "cancelled", label: "Canceladas" },
 	{ value: "all", label: "Todas" },
-] as const;
+];
+
+/** Which view a booking belongs to. A payment that ran out has its own: it needs a decision. */
+function viewOf(b: AdminBooking, now: string): Exclude<View, "all"> {
+	if (b.status === "received")
+		return (b.holdUntil ?? "") > now ? "waiting" : "lapsed";
+	return b.status === "confirmed" ? "confirmed" : "cancelled";
+}
+
+/** Code, name (theirs or a companion's), email, phone or tour; accents, case and the phone's spacing don't matter. */
+function matches(b: AdminBooking, q: string) {
+	const words = normalize(q).split(/\s+/).filter(Boolean);
+	const c = b.contact;
+	const hay = normalize(
+		[
+			b.code,
+			b.code.replace("-", ""),
+			c?.name,
+			c?.email,
+			...(c?.companions.map((t) => t.name) ?? []),
+			b.tourTitle,
+		].join(" "),
+	);
+	const digits = (c?.phone ?? "").replace(/\D/g, "");
+	return words.every(
+		(w) => hay.includes(w) || (/^\d+$/.test(w) && digits.includes(w)),
+	);
+}
+
+type Answer = { b: AdminBooking; status: "confirmed" | "cancelled" };
+
+function Status({ b, view }: { b: AdminBooking; view: View }) {
+	if (view === "confirmed") return <Badge variant="lagoon">Pagada</Badge>;
+	if (view === "cancelled")
+		return <Badge variant="destructive">Cancelada</Badge>;
+	if (view === "lapsed")
+		return <Badge variant="destructive">Pago vencido</Badge>;
+	return (
+		<Badge variant="outline">Paga hasta {deadline(b.holdUntil ?? "")}</Badge>
+	);
+}
+
+function BookingItem(p: {
+	b: AdminBooking;
+	view: View;
+	busy: boolean;
+	onAnswer: (a: Answer) => void;
+}) {
+	const { b } = p;
+	const c = b.contact;
+	const message = `Hola${c ? ` ${c.name.split(/\s+/)[0]}` : ""}, te escribimos de ${AGENCY.name} por tu reserva ${b.code} (${b.tourTitle}, ${formatDate(b.date)}).`;
+	const companions =
+		c?.companions.map((t) => t.name.trim()).filter(Boolean) ?? [];
+	return (
+		<li
+			className={`grid gap-x-6 gap-y-3 px-4 py-5 sm:px-5 md:grid-cols-[1fr_auto] ${p.view === "cancelled" ? "text-muted-foreground" : ""}`}
+		>
+			<div className="flex min-w-0 flex-col gap-1">
+				<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+					<span className="font-semibold">{c?.name ?? b.code}</span>
+					<Status b={b} view={p.view} />
+				</div>
+				<span>
+					<Link
+						to="/admin/tours/$id"
+						params={{ id: b.tourId }}
+						className="rounded-sm text-foreground underline decoration-line-strong underline-offset-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+					>
+						{b.tourTitle}
+					</Link>
+					, {formatDate(b.date)}, {people(b.adults, b.children)}
+				</span>
+				{companions.length ? (
+					<span className="text-small text-muted-foreground">
+						Con {companions.join(", ")}
+					</span>
+				) : null}
+				<span className="text-small text-muted-foreground">
+					<span className="font-mono">{b.code}</span>, reservó el{" "}
+					{formatDate(b.createdAt.slice(0, 10))}
+					{c ? `, ${c.email}` : ""}
+				</span>
+				{c && p.view !== "cancelled" ? (
+					<div className="mt-2">
+						<ContactActions
+							name={c.name}
+							email={c.email}
+							phone={c.phone}
+							subject={`Tu reserva ${b.code}`}
+							message={message}
+						/>
+					</div>
+				) : null}
+			</div>
+			<div className="flex flex-col gap-3 md:items-end">
+				<div className="flex flex-col md:items-end">
+					<span className="font-semibold tabular-nums">
+						{formatMoney(b.total)}
+					</span>
+					{b.payment ? (
+						<span className="text-small text-muted-foreground">
+							{PAY[b.payment.method] ?? b.payment.method}
+							{b.payment.installments > 1
+								? `, ${b.payment.installments} cuotas`
+								: ""}
+						</span>
+					) : null}
+				</div>
+				{b.status === "received" || b.status === "confirmed" ? (
+					<div className="flex flex-wrap gap-2">
+						{b.status === "received" ? (
+							<Button
+								size="sm"
+								disabled={p.busy}
+								onClick={() => p.onAnswer({ b, status: "confirmed" })}
+							>
+								Marcar pagada
+							</Button>
+						) : null}
+						<Button
+							size="sm"
+							variant="outline"
+							disabled={p.busy}
+							onClick={() => p.onAnswer({ b, status: "cancelled" })}
+						>
+							Cancelar
+						</Button>
+					</div>
+				) : null}
+			</div>
+		</li>
+	);
+}
 
 export default function AdminBookingsPage({
 	bookings,
@@ -55,33 +182,34 @@ export default function AdminBookingsPage({
 	waitlist: WaitlistEntry[];
 }) {
 	const router = useRouter();
-	// Waiting for payment, and still within its time to pay.
 	const now = new Date().toISOString();
-	const live = (b: AdminBooking) =>
-		b.status === "received" && (b.holdUntil ?? "") > now;
-	const waiting = bookings.filter(live).length;
+	const views = bookings.map((b) => viewOf(b, now));
+	const count = (v: View) =>
+		v === "all" ? bookings.length : views.filter((x) => x === v).length;
+	const waiting = count("waiting");
+	const lapsed = count("lapsed");
 	// Open on what needs an answer; everything when nothing does.
-	const [filter, setFilter] = useState<(typeof FILTERS)[number]["value"]>(
-		waiting ? "received" : "all",
+	const [view, setView] = useState<View>(
+		waiting ? "waiting" : lapsed ? "lapsed" : "all",
 	);
+	const [query, setQuery] = useState("");
+	const [asking, setAsking] = useState<Answer | null>(null);
 	const [busy, setBusy] = useState<string | null>(null);
-	const shown = bookings.filter((b) => filter === "all" || b.status === filter);
+	// A search looks through every booking: whoever is calling, you don't know their status yet.
+	const shown = bookings
+		.map((b, i) => ({ b, v: views[i] }))
+		.filter(({ b, v }) =>
+			query.trim() ? matches(b, query) : view === "all" || v === view,
+		);
 
-	async function answer(b: AdminBooking, status: "confirmed" | "cancelled") {
-		if (
-			status === "cancelled" &&
-			!window.confirm(
-				`¿Cancelar la reserva ${b.code}? Sus lugares quedan libres.`,
-			)
-		)
-			return;
+	async function answer({ b, status }: Answer) {
 		setBusy(b.id);
 		try {
 			const r = await setBookingStatus({ data: { id: b.id, status } });
 			if (r.ok) {
 				toast(
 					status === "confirmed"
-						? `${b.code} marcada como pagada.`
+						? `${b.code} marcada como pagada. Le mandamos la confirmación.`
 						: `${b.code} cancelada: sus lugares quedaron libres.`,
 				);
 				await router.invalidate();
@@ -91,6 +219,7 @@ export default function AdminBookingsPage({
 			toast.error((e as Error).message);
 		} finally {
 			setBusy(null);
+			setAsking(null);
 		}
 	}
 
@@ -100,184 +229,98 @@ export default function AdminBookingsPage({
 				<H1 className="text-h1">Reservas</H1>
 				<Lead>
 					{waiting
-						? `${plural(waiting, "reserva está", "reservas están")} esperando que el viajero pague.`
+						? `${plural(waiting, "reserva espera", "reservas esperan")} que el viajero pague.`
 						: "Ninguna está esperando un pago."}
+					{lapsed
+						? ` ${plural(lapsed, "pago venció", "pagos vencieron")}: escribiles o cancelalas.`
+						: ""}
 				</Lead>
 			</div>
-			<ToggleGroup
-				variant="segment"
-				aria-label="Mostrar"
-				className="mt-6 w-auto"
-				value={[filter]}
-				onValueChange={(v) => v[0] && setFilter(v[0] as typeof filter)}
-			>
-				{FILTERS.map((f) => (
-					<ToggleGroupItem key={f.value} value={f.value} className="px-4">
-						{f.label}
-						{f.value === "received" && waiting ? (
-							<span className="tabular-nums"> ({waiting})</span>
-						) : null}
-					</ToggleGroupItem>
-				))}
-			</ToggleGroup>
-			{shown.length ? (
-				<div className="mt-6 overflow-x-auto rounded-lg border">
-					<table className="w-full min-w-[960px] text-left text-small">
-						<thead className="border-b bg-muted/50 text-muted-foreground">
-							<tr>
-								{[
-									"Reserva",
-									"Tour y fecha",
-									"Viajero",
-									"Total",
-									"Estado",
-									"",
-								].map((h) => (
-									<th key={h} className="px-4 py-3 font-medium">
-										{h}
-									</th>
-								))}
-							</tr>
-						</thead>
-						<tbody>
-							{shown.map((b) => {
-								const c = b.contact;
-								const message = `Hola${c ? ` ${c.name.split(/\s+/)[0]}` : ""}, te escribimos de ${AGENCY.name} por tu reserva ${b.code} (${b.tourTitle}, ${formatDate(b.date)}).`;
-								return (
-									<tr key={b.id} className="border-b align-top last:border-b-0">
-										<td className="px-4 py-3">
-											<span className="font-mono font-semibold">{b.code}</span>
-											<span className="block text-muted-foreground">
-												{formatDate(b.createdAt.slice(0, 10))}
-											</span>
-										</td>
-										<td className="px-4 py-3">
-											<Link
-												to="/admin/tours/$id"
-												params={{ id: b.tourId }}
-												className="rounded-sm font-semibold text-foreground underline decoration-line-strong underline-offset-3"
-											>
-												{b.tourTitle}
-											</Link>
-											<span className="block text-muted-foreground">
-												{cap(formatDate(b.date))} ·{" "}
-												{[
-													plural(b.adults, "adulto", "adultos"),
-													b.children
-														? plural(b.children, "menor", "menores")
-														: "",
-												]
-													.filter(Boolean)
-													.join(", ")}
-											</span>
-										</td>
-										<td className="px-4 py-3">
-											{c ? (
-												<>
-													<span className="font-semibold">{c.name}</span>
-													<span className="block text-muted-foreground">
-														{c.email}
-													</span>
-													{c.phone ? (
-														<span className="block text-muted-foreground">
-															{c.phone}
-														</span>
-													) : null}
-												</>
-											) : (
-												"—"
-											)}
-										</td>
-										<td className="px-4 py-3 tabular-nums">
-											<span className="font-semibold">
-												{formatMoney(b.total)}
-											</span>
-											{b.payment ? (
-												<span className="block text-muted-foreground">
-													{PAY[b.payment.method] ?? b.payment.method}
-													{b.payment.installments > 1
-														? ` · ${b.payment.installments} cuotas`
-														: ""}
-												</span>
-											) : null}
-										</td>
-										<td className="px-4 py-3">
-											{b.status !== "held" ? (
-												<Badge variant={STATUS[b.status].tone}>
-													{b.status === "received" && !live(b)
-														? "Pago vencido"
-														: STATUS[b.status].label}
-												</Badge>
-											) : null}
-										</td>
-										<td className="px-4 py-3">
-											<div className="flex flex-wrap items-center justify-end gap-1">
-												{b.status === "received" ? (
-													<Button
-														size="sm"
-														disabled={busy === b.id}
-														onClick={() => answer(b, "confirmed")}
-													>
-														Marcar pagada
-													</Button>
-												) : null}
-												{b.status !== "cancelled" ? (
-													<Button
-														size="sm"
-														variant="outline"
-														disabled={busy === b.id}
-														onClick={() => answer(b, "cancelled")}
-													>
-														Cancelar
-													</Button>
-												) : null}
-												{c?.phone ? (
-													<Button
-														size="icon-sm"
-														variant="ghost"
-														nativeButton={false}
-														aria-label={`WhatsApp a ${c.name}`}
-														render={
-															<a
-																href={waHref(c.phone, message)}
-																target="_blank"
-																rel="noopener noreferrer"
-															/>
-														}
-													>
-														<WhatsAppIcon />
-													</Button>
-												) : null}
-												{c ? (
-													<Button
-														size="icon-sm"
-														variant="ghost"
-														nativeButton={false}
-														aria-label={`Email a ${c.name}`}
-														render={
-															<a
-																href={`mailto:${c.email}?subject=${encodeURIComponent(`Tu reserva ${b.code}`)}&body=${encodeURIComponent(message)}`}
-															/>
-														}
-													>
-														<Mail />
-													</Button>
-												) : null}
-											</div>
-										</td>
-									</tr>
-								);
-							})}
-						</tbody>
-					</table>
+			<div className="mt-6 flex flex-col gap-4">
+				<div className="relative max-w-md">
+					<Search
+						className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
+						aria-hidden
+					/>
+					<Input
+						type="search"
+						aria-label="Buscar reservas"
+						placeholder="Código, nombre, email o teléfono"
+						value={query}
+						onChange={(e) => setQuery(e.target.value)}
+						className="pl-10"
+					/>
 				</div>
-			) : (
+				{query.trim() ? (
+					<p className="text-small text-muted-foreground" aria-live="polite">
+						{shown.length
+							? `${plural(shown.length, "reserva encontrada", "reservas encontradas")}, de todos los estados.`
+							: "Ninguna reserva coincide. Probá con el código (WF-…) o parte del nombre."}
+					</p>
+				) : (
+					<ToggleGroup
+						variant="chip"
+						aria-label="Mostrar"
+						className="flex-wrap"
+						value={[view]}
+						onValueChange={(v) => v[0] && setView(v[0] as View)}
+					>
+						{VIEWS.filter(
+							(f) => f.value !== "lapsed" || lapsed || view === "lapsed",
+						).map((f) => (
+							<ToggleGroupItem key={f.value} value={f.value}>
+								{f.label}
+								<span className="opacity-70 tabular-nums">
+									{count(f.value)}
+								</span>
+							</ToggleGroupItem>
+						))}
+					</ToggleGroup>
+				)}
+			</div>
+			{shown.length ? (
+				<ul className="mt-6 divide-y rounded-lg border">
+					{shown.map(({ b, v }) => (
+						<BookingItem
+							key={b.id}
+							b={b}
+							view={v}
+							busy={busy === b.id}
+							onAnswer={setAsking}
+						/>
+					))}
+				</ul>
+			) : query.trim() ? null : (
 				<p className="mt-6 rounded-lg border border-dashed p-8 text-center text-muted-foreground">
 					{bookings.length
 						? "Ninguna con este estado."
-						: "Todavía no hay reservas."}
+						: "Todavía no hay reservas. Cuando alguien reserve, aparece acá."}
 				</p>
 			)}
+			<Confirm
+				action={asking}
+				busy={!!busy}
+				danger={asking?.status === "cancelled"}
+				title={(a) =>
+					a.status === "confirmed"
+						? `¿Marcar ${a.b.code} como pagada?`
+						: `¿Cancelar la reserva ${a.b.code}?`
+				}
+				text={(a) => {
+					const seats = plural(a.b.adults + a.b.children, "lugar", "lugares");
+					if (a.status === "confirmed")
+						return `Para un pago que recibiste por fuera de Mercado Pago, como efectivo o transferencia. Sus ${seats} quedan confirmados y le mandamos la confirmación por email.`;
+					return a.b.status === "confirmed"
+						? `Sus ${seats} quedan libres y le avisamos por email. El reintegro del pago lo hacés aparte, en Mercado Pago.`
+						: `Sus ${seats} quedan libres y le avisamos por email.`;
+				}}
+				confirm={
+					asking?.status === "confirmed" ? "Marcar pagada" : "Cancelar reserva"
+				}
+				keep="Volver"
+				onConfirm={answer}
+				onClose={() => setAsking(null)}
+			/>
 			<Waitlist entries={waitlist} />
 		</>
 	);
@@ -290,7 +333,8 @@ const monthFmt = new Intl.DateTimeFormat("es-UY", {
 const monthLabel = (m: string) =>
 	monthFmt
 		.format(new Date(Number(m.slice(0, 4)), Number(m.slice(5)) - 1, 1))
-		.replace(".", "");
+		.replace(".", "")
+		.toLowerCase();
 
 /** People waiting for a seat: write to them when one frees up or a date opens, then take them off. */
 function Waitlist({ entries }: { entries: WaitlistEntry[] }) {
@@ -310,7 +354,11 @@ function Waitlist({ entries }: { entries: WaitlistEntry[] }) {
 		}
 	}
 	return (
-		<section aria-labelledby="wait-h" className="mt-12 flex flex-col gap-2">
+		<section
+			id="lista-de-espera"
+			aria-labelledby="wait-h"
+			className="mt-14 flex scroll-mt-24 flex-col gap-2"
+		>
 			<H2 id="wait-h" className="text-h3">
 				Lista de espera
 			</H2>
@@ -320,88 +368,48 @@ function Waitlist({ entries }: { entries: WaitlistEntry[] }) {
 					: "Nadie está esperando lugar."}
 			</p>
 			{entries.length ? (
-				<div className="mt-4 overflow-x-auto rounded-lg border">
-					<table className="w-full min-w-[760px] text-left text-small">
-						<thead className="border-b bg-muted/50 text-muted-foreground">
-							<tr>
-								{["Tour", "Contacto", "Meses", "Desde", ""].map((h) => (
-									<th key={h} className="px-4 py-3 font-medium">
-										{h}
-									</th>
-								))}
-							</tr>
-						</thead>
-						<tbody>
-							{entries.map((w) => {
-								const key = `${w.tourId}|${w.email}`;
-								const message = `Hola, te escribimos de ${AGENCY.name}: hay lugar en ${w.tourTitle}. Reservá en ${AGENCY.domain}/tours/${w.tourId}`;
-								return (
-									<tr key={key} className="border-b align-top last:border-b-0">
-										<td className="px-4 py-3 font-semibold">{w.tourTitle}</td>
-										<td className="px-4 py-3">
-											{w.email}
-											{w.whatsapp ? (
-												<span className="block text-muted-foreground">
-													{w.whatsapp}
-												</span>
-											) : null}
-										</td>
-										<td className="px-4 py-3">
-											{w.months.length
-												? w.months.map(monthLabel).join(", ")
-												: "Cualquiera"}
-										</td>
-										<td className="px-4 py-3">
-											{formatDate(w.createdAt.slice(0, 10))}
-										</td>
-										<td className="px-4 py-3">
-											<div className="flex flex-wrap items-center justify-end gap-1">
-												{w.whatsapp ? (
-													<Button
-														size="icon-sm"
-														variant="ghost"
-														nativeButton={false}
-														aria-label={`WhatsApp a ${w.email}`}
-														render={
-															<a
-																href={waHref(w.whatsapp, message)}
-																target="_blank"
-																rel="noopener noreferrer"
-															/>
-														}
-													>
-														<WhatsAppIcon />
-													</Button>
-												) : null}
-												<Button
-													size="icon-sm"
-													variant="ghost"
-													nativeButton={false}
-													aria-label={`Email a ${w.email}`}
-													render={
-														<a
-															href={`mailto:${w.email}?subject=${encodeURIComponent(`Hay lugar: ${w.tourTitle}`)}&body=${encodeURIComponent(message)}`}
-														/>
-													}
-												>
-													<Mail />
-												</Button>
-												<Button
-													size="sm"
-													variant="outline"
-													disabled={busy === key}
-													onClick={() => remove(w)}
-												>
-													Quitar
-												</Button>
-											</div>
-										</td>
-									</tr>
-								);
-							})}
-						</tbody>
-					</table>
-				</div>
+				<ul className="mt-4 divide-y rounded-lg border">
+					{entries.map((w) => {
+						const key = `${w.tourId}|${w.email}`;
+						const message = `Hola, te escribimos de ${AGENCY.name}: hay lugar en ${w.tourTitle}. Reservá en ${AGENCY.domain}/tours/${w.tourId}`;
+						return (
+							<li
+								key={key}
+								className="grid gap-x-6 gap-y-3 px-4 py-4 sm:px-5 md:grid-cols-[1fr_auto] md:items-center"
+							>
+								<div className="flex min-w-0 flex-col gap-1">
+									<span className="font-semibold">{w.tourTitle}</span>
+									<span className="text-small text-muted-foreground">
+										{w.months.length
+											? cap(w.months.map(monthLabel).join(", "))
+											: "Cualquier fecha"}
+										, se anotó el {formatDate(w.createdAt.slice(0, 10))}
+									</span>
+									<span className="text-small text-muted-foreground">
+										{w.email}
+									</span>
+								</div>
+								<div className="flex flex-wrap items-center gap-2">
+									<ContactActions
+										name={w.email}
+										email={w.email}
+										phone={w.whatsapp ?? undefined}
+										subject={`Hay lugar: ${w.tourTitle}`}
+										message={message}
+									/>
+									<Button
+										size="sm"
+										variant="ghost"
+										disabled={busy === key}
+										onClick={() => remove(w)}
+									>
+										Quitar de la lista
+									</Button>
+								</div>
+							</li>
+						);
+					})}
+				</ul>
 			) : null}
 		</section>
 	);
