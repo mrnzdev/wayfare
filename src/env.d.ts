@@ -11,7 +11,23 @@ declare module "cloudflare:workers" {
 		MP_ACCESS_TOKEN?: string;
 		/** Mercado Pago's webhook signing secret (secret: `wrangler secret put MP_WEBHOOK_SECRET`). */
 		MP_WEBHOOK_SECRET?: string;
+		/** Cloudflare Email Sending (send_email binding). Simulated (logged, not sent) in local dev. */
+		EMAIL?: SendEmail;
 	};
+	/** Keep the Worker running until `promise` settles, after the response has gone. */
+	export function waitUntil(promise: Promise<unknown>): void;
+}
+
+/** The slice of the send_email binding this app uses (structured messages). */
+interface SendEmail {
+	send(message: {
+		from: string | { email: string; name: string };
+		to: string | string[];
+		subject: string;
+		html?: string;
+		text?: string;
+		replyTo?: string | { email: string; name: string };
+	}): Promise<{ messageId: string }>;
 }
 
 interface D1Database {

@@ -12,17 +12,30 @@ import {
 } from "#/lib/payments";
 import type { BookingView } from "./bookings";
 import { db } from "./catalog";
+import { emailBooking } from "./email";
 
 const MP = "https://api.mercadopago.com";
 const env = createServerOnlyFn(
 	async () => (await import("cloudflare:workers")).env,
 );
 
-/** Apply a payment, as read from Mercado Pago, to its booking. Safe to repeat. */
+/**
+ * Apply a payment, as read from Mercado Pago, to its booking. Safe to repeat: the emails go out
+ * only when the booking actually changes (paid, or refunded).
+ */
 export const applyPayment = createServerOnlyFn(async (p: MpPayment) => {
 	const DB = await db();
 	const statements = paymentStatements(p, AGENCY.id, new Date().toISOString());
-	await DB.batch(statements.map((s) => DB.prepare(s.sql).bind(...s.args)));
+	const results = await DB.batch(
+		statements.map((s) => DB.prepare(s.sql).bind(...s.args)),
+	);
+	// The second statement, when there is one, is the booking's own update.
+	if (results[1]?.meta.changes === 1 && p.external_reference) {
+		if (p.status === "approved")
+			await emailBooking(p.external_reference, "confirmed");
+		else if (p.status === "refunded" || p.status === "charged_back")
+			await emailBooking(p.external_reference, "cancelled");
+	}
 });
 
 /** A payment as Mercado Pago has it (with the agency's token), or null if it isn't there. */

@@ -28,6 +28,7 @@ import {
 } from "#/lib/catalog";
 import type { Errors } from "#/lib/tour-input";
 import { db, loadTours, today } from "./catalog";
+import { emailBooking } from "./email";
 import { paymentLink } from "./payments";
 
 /** Holding and sending come from the site's own pages (not scripted from other sites). */
@@ -61,7 +62,7 @@ export type BookingView = {
 };
 
 /** A booking with its tour and departure, whatever their state now (it may be past or unpublished). */
-const loadBooking = createServerOnlyFn(
+export const loadBooking = createServerOnlyFn(
 	async (id: string): Promise<BookingView | null> => {
 		const DB = await db();
 		const r = await DB.prepare(
@@ -222,8 +223,8 @@ const toPayment = createServerOnlyFn(
 		if (r.meta.changes !== 1) return { ok: false, reason: "expired" };
 		const view = await loadBooking(id);
 		if (!view) return { ok: false, reason: "gone" };
-		// ponytail: no email yet; the agency sees it in /admin/reservas. Send emails here (and on
-		// payment) once a provider is chosen.
+		// Just sent (not a retry): the traveller gets the code and a link back, the agency a note.
+		if (contact) await emailBooking(id, "received");
 		return { ok: true, payUrl: await paymentLink(view, until) };
 	},
 );

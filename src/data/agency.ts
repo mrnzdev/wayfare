@@ -27,6 +27,13 @@ export type Agency = {
 		hours?: string;
 		whatsapp?: string;
 	};
+	/**
+	 * Booking emails. `from` must be on a domain set up for Cloudflare Email Sending; replies go to
+	 * contact.email. `staff` gets a note for every new booking and payment.
+	 */
+	email: { from: string; staff: string };
+	/** For times in emails and messages (the server runs in UTC). */
+	timeZone: string;
 	payments: string[];
 	social: { label: string; href: string }[];
 	registry: string;
@@ -114,6 +121,8 @@ export const AGENCY: Agency = {
 		hours: "Lun a vie 9 a 18 h · Sáb 10 a 13 h",
 		whatsapp: "+598 99 123 456",
 	},
+	email: { from: "reservas@ejemplo.com.uy", staff: "hola@ejemplo.com.uy" },
+	timeZone: "America/Montevideo",
 	payments: ["Visa", "Mastercard", "OCA", "Mercado Pago", "Abitab", "Redpagos"],
 	social: [
 		{ label: "Instagram", href: "https://instagram.com" },

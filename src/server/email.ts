@@ -1,0 +1,97 @@
+// Sending the booking emails (lib/emails.ts writes them). They go out after the response, and a
+// failure is logged, never thrown: an email must not undo or block a booking or a payment.
+import { createServerOnlyFn } from "@tanstack/react-start";
+import { AGENCY } from "#/data/agency";
+import {
+	type BookingMail,
+	type Mail,
+	staffMail,
+	type TravellerMail,
+	travellerMail,
+} from "#/lib/emails";
+import { type BookingView, loadBooking } from "./bookings";
+
+function toMail({
+	booking,
+	detail,
+	departure,
+}: BookingView): BookingMail | null {
+	const c = booking.contact;
+	if (!c) return null;
+	return {
+		id: booking.id,
+		code: booking.code,
+		tourTitle: detail.tour.title,
+		date: departure.date,
+		endDate: departure.endDate ?? null,
+		adults: booking.adults,
+		children: booking.children,
+		total: booking.total,
+		holdUntil: booking.holdUntil,
+		name: c.name,
+		email: c.email,
+		phone: c.phone,
+		meeting: { title: detail.meeting.title, text: detail.meeting.text },
+		payment: booking.payment,
+	};
+}
+
+async function send(to: string, mail: Mail) {
+	const { env } = await import("cloudflare:workers");
+	if (!env.EMAIL) {
+		console.warn(`[email] no EMAIL binding; not sent: ${mail.subject}`);
+		return;
+	}
+	try {
+		await env.EMAIL.send({
+			from: { email: AGENCY.email.from, name: AGENCY.name },
+			to,
+			replyTo: AGENCY.contact.email,
+			subject: mail.subject,
+			html: mail.html,
+			text: mail.text,
+		});
+	} catch (e) {
+		// E_SENDER_DOMAIN_NOT_CONFIGURED until the agency's domain is set up for sending, etc.
+		const code = (e as { code?: string }).code ?? "";
+		console.error(
+			`[email] not sent (${code || (e as Error).message}): ${mail.subject}`,
+		);
+	}
+}
+
+/**
+ * Tell the traveller (and, for new bookings and payments, the agency) that a booking changed. Call it
+ * only when the change really happened (the UPDATE changed the row), so a repeated webhook doesn't
+ * send twice. `staff: false` when staff made the change themselves. Returns at once; the sending
+ * finishes after the response.
+ */
+export const emailBooking = createServerOnlyFn(
+	async (
+		id: string,
+		kind: TravellerMail,
+		opts: { staff: boolean } = { staff: true },
+	) => {
+		const fail = (e: unknown) =>
+			console.error(`[email] booking ${id}: ${(e as Error).message}`);
+		try {
+			const { getRequest } = await import("@tanstack/react-start/server");
+			const origin = new URL(getRequest().url).origin;
+			const { waitUntil } = await import("cloudflare:workers");
+			const work = (async () => {
+				const view = await loadBooking(id);
+				const b = view && toMail(view);
+				if (!b) return;
+				const sends = [send(b.email, travellerMail(kind, b, AGENCY, origin))];
+				if (kind !== "cancelled" && opts.staff && AGENCY.email.staff)
+					sends.push(
+						send(AGENCY.email.staff, staffMail(kind, b, AGENCY, origin)),
+					);
+				await Promise.all(sends);
+			})().catch(fail);
+			waitUntil(work);
+		} catch (e) {
+			fail(e);
+		}
+	},
+);

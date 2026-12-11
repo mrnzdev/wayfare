@@ -14,6 +14,9 @@
       "migrations_dir": "migrations"
     }
   ],
+  // Booking emails (Cloudflare Email Sending). AGENCY.email.from must be on a domain set up for
+  // sending (`pnpm wrangler email sending enable <domain>`). Local dev only logs them.
+  "send_email": [{ "name": "EMAIL" }],
   // Cloudflare Access in front of /admin: set both in production (see README). Unset, the admin only
   // opens on the local dev server.
   "vars": {
@@ -35,6 +38,7 @@
           "migrations_dir": "migrations"
         }
       ],
+      "send_email": [{ "name": "EMAIL" }],
       "vars": {
         "ACCESS_TEAM_DOMAIN": "",
         "ACCESS_AUD": ""

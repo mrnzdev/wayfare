@@ -13,6 +13,7 @@ import {
 	weeklyDates,
 } from "#/lib/tour-input";
 import { type DepartureRow, db, loadTours, type TourRow } from "./catalog";
+import { emailBooking } from "./email";
 
 /**
  * The signed-in staff member, or an error. With Cloudflare Access configured, its token must verify;
@@ -349,7 +350,10 @@ export const setBookingStatus = createServerFn({ method: "POST" })
 		)
 			.bind(data.status, new Date().toISOString(), AGENCY.id, data.id, ...from)
 			.run();
-		return { ok: r.meta.changes === 1 };
+		if (r.meta.changes !== 1) return { ok: false };
+		// Staff did it: only the traveller hears about it.
+		await emailBooking(data.id, data.status, { staff: false });
+		return { ok: true };
 	});
 
 export type WaitlistEntry = {
