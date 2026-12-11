@@ -5,6 +5,7 @@ import { AGENCY } from "#/data/agency";
 import { accessToken, isSameOrigin, verifyAccessJwt } from "#/lib/access";
 import type { BookingStatus, Contact, Payment } from "#/lib/bookings";
 import { parseCoords, type Tour, type TourContent } from "#/lib/catalog";
+import { type ManifestBooking, manifest } from "#/lib/manifest";
 import {
 	checkDeparture,
 	checkTour,
@@ -12,7 +13,13 @@ import {
 	returnDate,
 	weeklyDates,
 } from "#/lib/tour-input";
-import { type DepartureRow, db, loadTours, type TourRow } from "./catalog";
+import {
+	type DepartureRow,
+	db,
+	loadTours,
+	type TourRow,
+	today,
+} from "./catalog";
 import { emailBooking } from "./email";
 
 /**
@@ -408,3 +415,61 @@ export const removeFromWaitlist = createServerFn({ method: "POST" })
 			.run();
 		return { ok: true as const };
 	});
+
+export type AdminDeparture = {
+	id: string;
+	tourId: string;
+	tourTitle: string;
+	published: boolean;
+	date: string;
+	endDate: string | null;
+	/** What staff set: available, guaranteed, or soldout (closed). */
+	status: DepartureRow["status"];
+} & ReturnType<typeof manifest>;
+
+/** Departures from today on (the next 60), each with its seats by state and who's booked. */
+export const adminDepartures = createServerFn().handler(
+	async (): Promise<AdminDeparture[]> => {
+		await requireAdmin(false);
+		const DB = await db();
+		const [deps, books] = await DB.batch([
+			DB.prepare(
+				`SELECT d.*, json_extract(t.data, '$.title') AS tour_title, t.published
+				 FROM departures d JOIN tours t ON t.agency_id = d.agency_id AND t.id = d.tour_id
+				 WHERE d.agency_id = ?1 AND d.date >= ?2 ORDER BY d.date, tour_title LIMIT 60`,
+			).bind(AGENCY.id, today()),
+			DB.prepare(
+				`SELECT b.* FROM bookings b
+				 JOIN departures d ON d.agency_id = b.agency_id AND d.id = b.departure_id
+				 WHERE b.agency_id = ?1 AND d.date >= ?2 AND b.status != 'cancelled'`,
+			).bind(AGENCY.id, today()),
+		]);
+		const byDep = new Map<string, ManifestBooking[]>();
+		for (const r of books.results as Record<string, unknown>[]) {
+			const b: ManifestBooking = {
+				id: String(r.id),
+				code: String(r.code),
+				status: r.status as BookingStatus,
+				departureId: String(r.departure_id),
+				adults: Number(r.adults),
+				children: Number(r.children),
+				total: Number(r.total),
+				contact: r.contact ? (JSON.parse(String(r.contact)) as Contact) : null,
+				holdUntil: r.hold_until ? String(r.hold_until) : null,
+				createdAt: String(r.created_at),
+			};
+			byDep.set(b.departureId, [...(byDep.get(b.departureId) ?? []), b]);
+		}
+		const now = new Date().toISOString();
+		return (deps.results as Record<string, unknown>[]).map((d) => ({
+			id: String(d.id),
+			tourId: String(d.tour_id),
+			tourTitle: String(d.tour_title),
+			published: d.published === 1,
+			date: String(d.date),
+			endDate: d.end_date ? String(d.end_date) : null,
+			status: d.status as DepartureRow["status"],
+			...manifest(Number(d.capacity), byDep.get(String(d.id)) ?? [], now),
+		}));
+	},
+);

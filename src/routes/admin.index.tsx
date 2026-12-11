@@ -1,10 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
-import AdminToursPage from "#/pages/admin/AdminToursPage";
-import { adminTours } from "#/server/admin";
+import AdminHomePage from "#/pages/admin/AdminHomePage";
+import { adminDepartures, adminWaitlist } from "#/server/admin";
 
 export const Route = createFileRoute("/admin/")({
-	loader: () => adminTours(),
-	component: function Tours() {
-		return <AdminToursPage tours={Route.useLoaderData()} />;
+	loader: async () => {
+		const [departures, waitlist] = await Promise.all([
+			adminDepartures(),
+			adminWaitlist(),
+		]);
+		return { departures, waiting: waitlist.length };
+	},
+	component: function Home() {
+		return <AdminHomePage {...Route.useLoaderData()} />;
 	},
 });

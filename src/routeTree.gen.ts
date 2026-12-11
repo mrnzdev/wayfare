@@ -21,6 +21,7 @@ import { Route as SistemaRouteImport } from './routes/sistema'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminReservasRouteImport } from './routes/admin.reservas'
 import { Route as ToursSlugRouteImport } from './routes/tours.$slug'
+import { Route as AdminToursIndexRouteImport } from './routes/admin.tours.index'
 import { Route as AdminToursIdRouteImport } from './routes/admin.tours.$id'
 import { Route as ApiPagosMercadopagoRouteImport } from './routes/api.pagos.mercadopago'
 
@@ -84,6 +85,11 @@ const ToursSlugRoute = ToursSlugRouteImport.update({
   path: '/tours/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminToursIndexRoute = AdminToursIndexRouteImport.update({
+  id: '/tours/',
+  path: '/tours/',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminToursIdRoute = AdminToursIdRouteImport.update({
   id: '/tours/$id',
   path: '/tours/$id',
@@ -110,6 +116,7 @@ export interface FileRoutesByFullPath {
   '/admin/': typeof AdminIndexRoute
   '/admin/tours/$id': typeof AdminToursIdRoute
   '/api/pagos/mercadopago': typeof ApiPagosMercadopagoRoute
+  '/admin/tours/': typeof AdminToursIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -125,6 +132,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminIndexRoute
   '/admin/tours/$id': typeof AdminToursIdRoute
   '/api/pagos/mercadopago': typeof ApiPagosMercadopagoRoute
+  '/admin/tours': typeof AdminToursIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -142,6 +150,7 @@ export interface FileRoutesById {
   '/admin/': typeof AdminIndexRoute
   '/admin/tours/$id': typeof AdminToursIdRoute
   '/api/pagos/mercadopago': typeof ApiPagosMercadopagoRoute
+  '/admin/tours/': typeof AdminToursIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -160,6 +169,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/admin/tours/$id'
     | '/api/pagos/mercadopago'
+    | '/admin/tours/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -175,6 +185,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/admin/tours/$id'
     | '/api/pagos/mercadopago'
+    | '/admin/tours'
   id:
     | '__root__'
     | '/'
@@ -191,6 +202,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/admin/tours/$id'
     | '/api/pagos/mercadopago'
+    | '/admin/tours/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -293,6 +305,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ToursSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/tours/': {
+      id: '/admin/tours/'
+      path: '/tours'
+      fullPath: '/admin/tours/'
+      preLoaderRoute: typeof AdminToursIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/tours/$id': {
       id: '/admin/tours/$id'
       path: '/tours/$id'
@@ -314,12 +333,14 @@ interface AdminRouteChildren {
   AdminReservasRoute: typeof AdminReservasRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminToursIdRoute: typeof AdminToursIdRoute
+  AdminToursIndexRoute: typeof AdminToursIndexRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
   AdminReservasRoute: AdminReservasRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminToursIdRoute: AdminToursIdRoute,
+  AdminToursIndexRoute: AdminToursIndexRoute,
 }
 
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)

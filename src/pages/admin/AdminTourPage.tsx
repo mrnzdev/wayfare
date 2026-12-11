@@ -191,7 +191,7 @@ export default function AdminTourPage({
 	return (
 		<>
 			<Link
-				to="/admin"
+				to="/admin/tours"
 				className="inline-flex items-center gap-1 rounded-sm text-small text-muted-foreground no-underline hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 			>
 				<ArrowLeft className="size-4" aria-hidden />
