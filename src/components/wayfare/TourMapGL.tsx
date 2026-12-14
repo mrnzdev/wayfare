@@ -37,8 +37,12 @@ import type { TourMapProps } from "./TourMap";
 type Pt = { id: string };
 type View = { bounds: [number, number, number, number]; zoom: number };
 
+// Price pins are the map's inverse (ink on the light map, paper on the dark one), like the route
+// map's stops, so they stand out from the basemap in both themes. A paper ring keeps neighbours apart;
+// brand marks the hovered (ring) and selected (fill) pin.
 const pill =
-	"relative inline-flex h-8 cursor-pointer items-center rounded-pill bg-card px-3 text-small font-semibold whitespace-nowrap text-foreground tabular-nums shadow-[inset_0_0_0_1px_var(--line),var(--shadow-raised)] transition-[background-color,color,box-shadow,scale] duration-150 ease-wf before:absolute before:-inset-1 after:absolute after:-bottom-1 after:left-1/2 after:-ml-1 after:size-2 after:rotate-45 after:bg-inherit after:shadow-[1px_1px_0_var(--line)] hover:shadow-[inset_0_0_0_2px_var(--ink),var(--shadow-lift)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+	"relative inline-flex h-8 cursor-pointer items-center rounded-pill bg-foreground px-3 text-small font-semibold whitespace-nowrap text-background tabular-nums shadow-[0_0_0_1.5px_var(--paper-raised),var(--shadow-raised)] transition-[background-color,color,box-shadow,scale] duration-150 ease-wf before:absolute before:-inset-1 after:absolute after:-bottom-1 after:left-1/2 after:-ml-1 after:size-2 after:rotate-45 after:bg-inherit after:shadow-[1.5px_1.5px_0_var(--paper-raised)] hover:shadow-[0_0_0_2px_var(--brand),var(--shadow-lift)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+const hovered = "shadow-[0_0_0_2px_var(--brand),var(--shadow-lift)]";
 
 export default function TourMapGL(p: TourMapProps) {
 	const map = useRef<MapRef>(null);
@@ -157,11 +161,13 @@ export default function TourMapGL(p: TourMapProps) {
 					type="button"
 					className={cn(
 						pill,
-						hov && "shadow-[inset_0_0_0_2px_var(--ink),var(--shadow-lift)]",
-						it.soldOut && "bg-muted text-muted-foreground",
+						hov && hovered,
+						// Sold out reads as an outline: still findable, clearly not bookable.
+						it.soldOut &&
+							"bg-card text-muted-foreground shadow-[inset_0_0_0_1.5px_var(--muted-foreground),var(--shadow-raised)]",
 						sel &&
-							"scale-108 bg-foreground text-background shadow-lift hover:shadow-lift",
-						sel && it.soldOut && "bg-muted-foreground",
+							"scale-108 bg-brand text-on-brand shadow-lift hover:shadow-lift",
+						sel && it.soldOut && "bg-muted-foreground text-background",
 					)}
 					aria-label={`${it.title}, ${it.label}`}
 					aria-pressed={sel}
