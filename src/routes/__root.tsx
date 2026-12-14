@@ -9,7 +9,7 @@ import { Toaster } from "#/components/ui/sonner";
 import { TooltipProvider } from "#/components/ui/tooltip";
 import { LinkProvider } from "#/components/wayfare";
 import { AGENCY, pageTitle } from "#/data/agency";
-import { agencyJsonLd } from "#/lib/agent-files";
+import { agencyJsonLd, toursJsonLd } from "#/lib/agent-files";
 import { brandCss, fontsHref } from "#/lib/brand";
 import { siteOrigin } from "#/lib/site-origin";
 import { THEME_COLOR, THEME_SCRIPT } from "#/lib/theme";
@@ -30,7 +30,7 @@ const FONT_MONO =
 	"https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap";
 
 export const Route = createRootRoute({
-	head: ({ matches }) => ({
+	head: ({ matches, loaderData }) => ({
 		meta: [
 			{ charSet: "utf-8" },
 			{ name: "viewport", content: "width=device-width, initial-scale=1" },
@@ -61,6 +61,10 @@ export const Route = createRootRoute({
 			},
 			// Who runs the site, for search engines and agents.
 			{ "script:ld+json": agencyJsonLd(AGENCY, siteOrigin()) },
+			// The home page lists the tours: their prices, for agents.
+			...(matches.at(-1)?.pathname === "/" && loaderData?.tours.length
+				? [{ "script:ld+json": toursJsonLd(siteOrigin(), loaderData.tours) }]
+				: []),
 			// Browser UI color (phones). One tag: the theme script sets it to the active theme.
 			{ name: "theme-color", content: THEME_COLOR.light },
 		],

@@ -101,7 +101,7 @@ export function agencyJsonLd(agency: Agency, origin: string) {
  * schema.org Product (a tour) whose offer is the per-person price in pesos: an Offer when every
  * open departure costs the same, an AggregateOffer with the range when they differ.
  */
-export function tourJsonLd(
+function tourProduct(
 	origin: string,
 	t: MarkdownTour,
 	description: string,
@@ -120,7 +120,6 @@ export function tourJsonLd(
 		url,
 	};
 	return {
-		"@context": "https://schema.org",
 		"@type": "Product",
 		name: t.title,
 		description,
@@ -137,6 +136,28 @@ export function tourJsonLd(
 						offerCount: open.length,
 						...common,
 					},
+	};
+}
+
+export const tourJsonLd = (...a: Parameters<typeof tourProduct>) => ({
+	"@context": "https://schema.org",
+	...tourProduct(...a),
+});
+
+/** The home page's tours as a schema.org ItemList of Products, each with its peso offer. */
+export function toursJsonLd(origin: string, tours: MarkdownTour[]) {
+	return {
+		"@context": "https://schema.org",
+		"@type": "ItemList",
+		name: "Tours",
+		itemListElement: tours.map((t, i) => {
+			const item = tourProduct(
+				origin,
+				t,
+				`${t.place}, ${t.region}. ${days(t.days)}, grupos de hasta ${t.groupSize} personas.`,
+			);
+			return { "@type": "ListItem", position: i + 1, item };
+		}),
 	};
 }
 

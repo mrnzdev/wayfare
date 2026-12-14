@@ -11,6 +11,7 @@ import {
 	sitemap,
 	tourJsonLd,
 	tourMarkdown,
+	toursJsonLd,
 } from "./agent-files.ts";
 
 const O = "https://tours.example";
@@ -160,4 +161,18 @@ test("tour JSON-LD: AggregateOffer for a price range, SoldOut with no open dates
 	const none = tourJsonLd(O, { ...MD_TOUR, departures: [] }, "x");
 	assert.equal("price" in none.offers && none.offers.price, 19600);
 	assert.equal(none.offers.availability, "https://schema.org/SoldOut");
+});
+
+test("home JSON-LD: ItemList of tour Products with their offers", () => {
+	const j = toursJsonLd(O, [MD_TOUR]);
+	assert.equal(j["@type"], "ItemList");
+	const [li] = j.itemListElement;
+	assert.equal(li.position, 1);
+	assert.equal(li.item["@type"], "Product");
+	assert.equal("@context" in li.item, false);
+	assert.equal(
+		li.item.description,
+		"Colonia, Colonia. 3 días, grupos de hasta 14 personas.",
+	);
+	assert.equal(li.item.offers.priceCurrency, "UYU");
 });
