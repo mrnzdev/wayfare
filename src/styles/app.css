@@ -201,6 +201,25 @@
 .wf-map-popup .maplibregl-popup-tip {
 	display: none;
 }
+/* The card grows out of its pin, whichever side MapLibre placed it on. */
+/* MapLibre anchors: top, bottom, left, right and the corners (bottom-left…). */
+[class*="maplibregl-popup-anchor-"] .wf-map-card {
+	--card-y: center;
+	--card-x: center;
+	transform-origin: var(--card-x) var(--card-y);
+}
+[class*="maplibregl-popup-anchor-bottom"] .wf-map-card {
+	--card-y: bottom;
+}
+[class*="maplibregl-popup-anchor-top"] .wf-map-card {
+	--card-y: top;
+}
+[class*="maplibregl-popup-anchor-"][class*="left"] .wf-map-card {
+	--card-x: left;
+}
+[class*="maplibregl-popup-anchor-"][class*="right"] .wf-map-card {
+	--card-x: right;
+}
 .maplibregl-ctrl-attrib.maplibregl-compact {
 	background: var(--paper-raised);
 	color: var(--ink-muted);

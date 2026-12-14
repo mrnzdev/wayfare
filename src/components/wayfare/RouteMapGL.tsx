@@ -176,10 +176,11 @@ export default function RouteMapGL(p: {
 						>
 							<span
 								className={cn(
-									"grid place-items-center rounded-full text-xs font-semibold shadow-[0_0_0_3px_var(--paper-raised),var(--shadow-raised)] transition-[width,height,background-color] duration-200 ease-wf",
+									// One size, scaled: the active stop grows without moving its neighbours' layout.
+									"grid size-8 place-items-center rounded-full text-xs font-semibold shadow-[0_0_0_3px_var(--paper-raised),var(--shadow-raised)] transition-[scale,background-color] duration-200 ease-wf",
 									on
-										? "size-8 bg-brand text-on-brand"
-										: "size-6 bg-foreground text-background",
+										? "bg-brand text-on-brand"
+										: "scale-75 bg-foreground text-background",
 								)}
 							>
 								{i + 1}
@@ -187,7 +188,8 @@ export default function RouteMapGL(p: {
 							{/* Always shown: the chip sits over the base map's own label for the place, so the two never clash. */}
 							<span
 								className={cn(
-									"absolute left-full ml-2 rounded-pill bg-card px-2.5 py-1 text-small whitespace-nowrap shadow-raised",
+									// The hairline keeps the chip's edge visible on the dark map, where card and land are close.
+									"absolute left-full ml-1.5 rounded-pill bg-card px-2.5 py-1 text-small whitespace-nowrap shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-foreground)_20%,transparent),var(--shadow-raised)]",
 									on
 										? "font-semibold text-foreground"
 										: "text-muted-foreground group-hover/stop:text-foreground",

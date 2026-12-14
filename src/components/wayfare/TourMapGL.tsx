@@ -1,5 +1,5 @@
 import "maplibre-gl/dist/maplibre-gl.css";
-import { Maximize2, Minus, Plus, Search, X } from "lucide-react";
+import { MapPinned, Minus, Plus, Search, X } from "lucide-react";
 import {
 	Fragment,
 	type ReactNode,
@@ -50,24 +50,31 @@ export default function TourMapGL(p: TourMapProps) {
 	const box = useRef<HTMLElement>(null);
 	const [view, setView] = useState<View | null>(null);
 	const [moved, setMoved] = useState(false);
-	const [group, setGroup] = useState<string[] | null>(null);
+	// The same-town list opened from a cluster (and that cluster, to return focus to).
+	const [group, setGroup] = useState<{ ids: string[]; cid: number } | null>(
+		null,
+	);
+	const dock = useRef<HTMLDivElement>(null);
 	const [narrow, setNarrow] = useState(false);
 	const items = p.items;
 	const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
 	const motion = (ms: number) => (prefersReducedMotion() ? 0 : ms);
 
-	// Price pills are ~90px wide: group points closer than that at the current zoom.
+	// Price pills are ~90px wide: group points closer than that at the current zoom. The selected
+	// tour stays out of the clusters: it's always its own pin (and is never counted twice).
 	const index = useMemo(() => {
 		const sc = new Supercluster<Pt>({ radius: 56, maxZoom: 16 });
 		sc.load(
-			items.map((i) => ({
-				type: "Feature" as const,
-				properties: { id: i.id },
-				geometry: { type: "Point" as const, coordinates: [i.lng, i.lat] },
-			})),
+			items
+				.filter((i) => i.id !== p.selectedId)
+				.map((i) => ({
+					type: "Feature" as const,
+					properties: { id: i.id },
+					geometry: { type: "Point" as const, coordinates: [i.lng, i.lat] },
+				})),
 		);
 		return sc;
-	}, [items]);
+	}, [items, p.selectedId]);
 	const clusters = view
 		? index.getClusters(view.bounds, Math.round(view.zoom))
 		: [];
@@ -124,13 +131,19 @@ export default function TourMapGL(p: TourMapProps) {
 		if (!m || !it) return;
 		const pt = m.project([it.lng, it.lat]);
 		const c = m.getContainer();
+		// Phones: the card docked at the bottom covers that part of the map, so the pin must sit above it.
+		const bottom = dock.current ? dock.current.offsetTop : c.clientHeight;
 		if (
 			pt.x < 64 ||
 			pt.x > c.clientWidth - 64 ||
 			pt.y < 120 ||
-			pt.y > c.clientHeight - 64
+			pt.y > bottom - 24
 		)
-			m.easeTo({ center: [it.lng, it.lat], duration: motion(400) });
+			m.easeTo({
+				center: [it.lng, it.lat],
+				offset: [0, -(c.clientHeight - bottom) / 2],
+				duration: motion(400),
+			});
 	}, [p.selectedId]);
 
 	// Re-tint the basemap when the theme flips.
@@ -157,37 +170,56 @@ export default function TourMapGL(p: TourMapProps) {
 				offset={[0, -6]}
 				style={{ zIndex: sel ? 3 : hov ? 2 : 1 }}
 			>
-				<button
-					type="button"
-					className={cn(
-						pill,
-						hov && hovered,
-						// Sold out reads as an outline: still findable, clearly not bookable.
-						it.soldOut &&
-							"bg-card text-muted-foreground shadow-[inset_0_0_0_1.5px_var(--muted-foreground),var(--shadow-raised)]",
-						sel &&
-							"scale-108 bg-brand text-on-brand shadow-lift hover:shadow-lift",
-						sel && it.soldOut && "bg-muted-foreground text-background",
-					)}
-					aria-label={`${it.title}, ${it.label}`}
-					aria-pressed={sel}
-					onClick={(e) => {
-						e.stopPropagation();
-						setGroup(null);
-						p.onSelect?.(sel ? null : id);
-					}}
-					onMouseEnter={() => p.onHover?.(id)}
-					onMouseLeave={() => p.onHover?.(null)}
-				>
-					{it.label}
-				</button>
+				{/* Pins appear as clusters split: a quick fade, no movement (people zoom a lot). */}
+				<span className="motion-enter flex [--enter-duration:120ms]">
+					<button
+						type="button"
+						data-pin={id}
+						className={cn(
+							pill,
+							hov && hovered,
+							// Sold out reads as an outline: still findable, clearly not bookable.
+							it.soldOut &&
+								"bg-card text-muted-foreground shadow-[inset_0_0_0_1.5px_var(--muted-foreground),var(--shadow-raised)]",
+							sel &&
+								"scale-108 bg-brand text-on-brand shadow-lift hover:shadow-lift",
+							sel && it.soldOut && "bg-muted-foreground text-background",
+						)}
+						aria-label={`${it.title}, ${it.label}`}
+						aria-pressed={sel}
+						onClick={(e) => {
+							e.stopPropagation();
+							setGroup(null);
+							p.onSelect?.(sel ? null : id);
+						}}
+						onMouseEnter={() => p.onHover?.(id)}
+						onMouseLeave={() => p.onHover?.(null)}
+					>
+						{it.label}
+					</button>
+				</span>
 			</Marker>
 		);
 	};
 
 	const sel = p.selectedId ? byId.get(p.selectedId) : null;
 	const groupItems =
-		group && !sel ? group.map((id) => byId.get(id)).filter((x) => !!x) : [];
+		group && !sel ? group.ids.map((id) => byId.get(id)).filter((x) => !!x) : [];
+	// Closing the card from the keyboard or its button hands focus back to the pin (or cluster)
+	// it came from; a click on the map just closes it.
+	const closeCard = (refocus: boolean) => {
+		const target = p.selectedId
+			? `[data-pin="${p.selectedId}"]`
+			: group
+				? `[data-cluster="${group.cid}"]`
+				: null;
+		p.onSelect?.(null);
+		setGroup(null);
+		if (refocus && target)
+			requestAnimationFrame(() =>
+				box.current?.querySelector<HTMLElement>(target)?.focus(),
+			);
+	};
 	const close = (onClick: () => void) => (
 		// Floats on the card's corner, so the card keeps its full width for content.
 		<Button
@@ -206,7 +238,7 @@ export default function TourMapGL(p: TourMapProps) {
 			className="relative w-[372px] max-w-[calc(100vw-2rem)] rounded-lg shadow-lift"
 		>
 			{p.renderPopup(sel)}
-			{close(() => p.onSelect?.(null))}
+			{close(() => closeCard(true))}
 		</section>
 	);
 	const list = groupItems.length > 0 && p.renderPopup && (
@@ -223,7 +255,7 @@ export default function TourMapGL(p: TourMapProps) {
 					<Fragment key={it.id}>{p.renderPopup?.(it)}</Fragment>
 				))}
 			</div>
-			{close(() => setGroup(null))}
+			{close(() => closeCard(true))}
 		</section>
 	);
 	const popupContent = card || list;
@@ -256,10 +288,7 @@ export default function TourMapGL(p: TourMapProps) {
 				p.className,
 			)}
 			onKeyDown={(e) => {
-				if (e.key === "Escape" && (p.selectedId || group)) {
-					p.onSelect?.(null);
-					setGroup(null);
-				}
+				if (e.key === "Escape" && (p.selectedId || group)) closeCard(true);
 			}}
 		>
 			{style ? (
@@ -290,6 +319,15 @@ export default function TourMapGL(p: TourMapProps) {
 						e.target.touchZoomRotate.disableRotation();
 						sync();
 						if (!p.preserveView) fitItems();
+						// Phones: the credit starts folded to its (i) button, as MapLibre folds it after a drag,
+						// so the full line doesn't sit across the top of the map.
+						e.target.once("idle", () => {
+							if (e.target.getContainer().offsetWidth < 480)
+								e.target
+									.getContainer()
+									.querySelector(".maplibregl-compact-show")
+									?.classList.remove("maplibregl-compact-show");
+						});
 					}}
 					onMove={sync}
 					onMoveEnd={(e) => {
@@ -301,55 +339,66 @@ export default function TourMapGL(p: TourMapProps) {
 						// Clicks on pins reach MapLibre too (they sit inside its container): only empty map closes.
 						const t = e.originalEvent.target as HTMLElement | null;
 						if (t?.closest(".maplibregl-marker, .maplibregl-popup")) return;
-						p.onSelect?.(null);
-						setGroup(null);
+						closeCard(false);
 					}}
 				>
-					{clusters.map((c) => {
-						const [lng, lat] = c.geometry.coordinates;
-						const props = c.properties as ClusterProperties | Pt;
-						if (!("cluster" in props))
-							return props.id === p.selectedId ? null : pin(props.id);
-						const n = props.point_count;
-						const cid = props.cluster_id;
-						return (
-							<Marker
-								key={`c${cid}`}
-								longitude={lng}
-								latitude={lat}
-								anchor="center"
-								style={{ zIndex: 1 }}
-							>
-								<button
-									type="button"
-									className="grid size-control-sm cursor-pointer place-items-center rounded-full bg-foreground text-small font-bold text-background shadow-[0_0_0_4px_rgb(255_255_255/0.55),var(--shadow-raised)] transition-[scale] duration-150 ease-wf hover:scale-108 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-									aria-label={`${n} tours en esta zona`}
-									onClick={(e) => {
-										e.stopPropagation();
-										const z = index.getClusterExpansionZoom(cid);
-										// Same town: zooming in would never split them, so list them instead.
-										if (z > 14) {
-											p.onSelect?.(null);
-											setGroup(
-												index
-													.getLeaves(cid, Number.POSITIVE_INFINITY)
-													.map((l) => (l.properties as Pt).id),
-											);
-											return;
-										}
-										map.current?.easeTo({
-											center: [lng, lat],
-											zoom: z,
-											duration: motion(500),
-										});
-									}}
+					{/* One keyed list with the selected pin in it, so selecting never remounts a pin: its
+					    change animates and keyboard focus stays on it. */}
+					{[
+						...clusters.map((c) => {
+							const [lng, lat] = c.geometry.coordinates;
+							const props = c.properties as ClusterProperties | Pt;
+							if (!("cluster" in props)) return pin(props.id);
+							const n = props.point_count;
+							const cid = props.cluster_id;
+							const leaves = () =>
+								index
+									.getLeaves(cid, Number.POSITIVE_INFINITY)
+									.map((l) => (l.properties as Pt).id);
+							// Hovering a list card whose tour is inside this cluster lights the cluster up.
+							const hot = !!p.hoveredId && leaves().includes(p.hoveredId);
+							return (
+								<Marker
+									key={`c${cid}`}
+									longitude={lng}
+									latitude={lat}
+									anchor="center"
+									style={{ zIndex: hot ? 2 : 1 }}
 								>
-									{n}
-								</button>
-							</Marker>
-						);
-					})}
-					{sel ? pin(sel.id) : null}
+									<span className="motion-enter flex [--enter-duration:120ms]">
+										<button
+											type="button"
+											data-cluster={cid}
+											className={cn(
+												"grid size-control-sm cursor-pointer place-items-center rounded-full bg-foreground text-small font-bold text-background shadow-[0_0_0_4px_color-mix(in_oklab,var(--paper-raised)_55%,transparent),var(--shadow-raised)] transition-[scale,box-shadow] duration-150 ease-wf hover:scale-108 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+												hot &&
+													"scale-108 shadow-[0_0_0_2px_var(--brand),var(--shadow-lift)]",
+											)}
+											aria-label={`${n} tours en esta zona`}
+											onClick={(e) => {
+												e.stopPropagation();
+												const z = index.getClusterExpansionZoom(cid);
+												// Same town: zooming in would never split them, so list them instead.
+												if (z > 14) {
+													p.onSelect?.(null);
+													setGroup({ ids: leaves(), cid });
+													return;
+												}
+												map.current?.easeTo({
+													center: [lng, lat],
+													zoom: z,
+													duration: motion(500),
+												});
+											}}
+										>
+											{n}
+										</button>
+									</span>
+								</Marker>
+							);
+						}),
+						sel ? pin(sel.id) : null,
+					]}
 					{popupContent && popupAt && !narrow ? (
 						<Popup
 							longitude={popupAt.lng}
@@ -364,18 +413,34 @@ export default function TourMapGL(p: TourMapProps) {
 								setGroup(null);
 							}}
 						>
-							{popupContent}
+							{/* Keyed: each card grows in from its pin, also when switching pins. */}
+							<div
+								key={popupAt.id}
+								className="wf-map-card motion-enter [--enter-duration:200ms] [--enter-scale:0.96]"
+							>
+								{popupContent}
+							</div>
 						</Popup>
 					) : null}
-					<AttributionControl compact position="bottom-right" />
+					{/* Phones: top left, clear of the docked card and the buttons along the bottom. */}
+					<AttributionControl
+						key={narrow ? "top" : "bottom"}
+						compact
+						position={narrow ? "top-left" : "bottom-right"}
+					/>
 				</MapGL>
 			) : (
 				<Skeleton className="absolute inset-0 rounded-none" />
 			)}
 
 			{/* Phones: the card docks at the bottom of the map instead of floating over a pin. */}
+			{/* --map-bottom: room the page keeps for its own buttons along the bottom of the map. */}
 			{popupContent && narrow ? (
-				<div className="absolute inset-x-3 bottom-3 z-6 *:w-full *:max-w-none">
+				<div
+					ref={dock}
+					key={popupAt?.id}
+					className="motion-enter absolute inset-x-3 bottom-[calc(var(--map-bottom,0px)+--spacing(3))] z-6 [--enter-duration:200ms] [--enter-y:8px] *:w-full *:max-w-none"
+				>
 					{popupContent}
 				</div>
 			) : null}
@@ -383,7 +448,7 @@ export default function TourMapGL(p: TourMapProps) {
 			{/* Separate round buttons in a pill (not ButtonGroup, which joins and squares them) */}
 			<fieldset
 				aria-label="Controles del mapa"
-				className="absolute top-4 right-4 z-5 m-0 flex min-w-0 flex-col rounded-pill border-0 bg-card p-1 shadow-[inset_0_0_0_1px_var(--line),var(--shadow-raised)]"
+				className="absolute top-[max(--spacing(4),env(safe-area-inset-top))] right-4 z-5 m-0 flex min-w-0 flex-col rounded-pill border-0 bg-card p-1 shadow-[inset_0_0_0_1px_var(--line),var(--shadow-raised)]"
 			>
 				{control(
 					"Acercar",
@@ -401,29 +466,32 @@ export default function TourMapGL(p: TourMapProps) {
 						fitItems();
 						setMoved(false);
 					},
-					<Maximize2 />,
+					<MapPinned />,
 				)}
 			</fieldset>
 			{moved && p.onAreaSearch ? (
-				<Button
-					size="sm"
-					variant="secondary"
-					className="absolute top-4 left-1/2 z-5 -translate-x-1/2 shadow-lift"
-					onClick={() => {
-						const b = map.current?.getBounds();
-						if (!b) return;
-						p.onAreaSearch?.({
-							w: b.getWest(),
-							e: b.getEast(),
-							s: b.getSouth(),
-							n: b.getNorth(),
-						});
-						setMoved(false);
-					}}
-				>
-					<Search data-icon="inline-start" />
-					Buscar en esta zona
-				</Button>
+				// A full-width row to centre it: the button's own translate would clash with its entrance.
+				<div className="motion-enter pointer-events-none absolute inset-x-0 top-[max(--spacing(4),env(safe-area-inset-top))] z-5 flex justify-center [--enter-duration:150ms] [--enter-y:-4px]">
+					<Button
+						size="sm"
+						variant="secondary"
+						className="pointer-events-auto shadow-lift"
+						onClick={() => {
+							const b = map.current?.getBounds();
+							if (!b) return;
+							p.onAreaSearch?.({
+								w: b.getWest(),
+								e: b.getEast(),
+								s: b.getSouth(),
+								n: b.getNorth(),
+							});
+							setMoved(false);
+						}}
+					>
+						<Search data-icon="inline-start" />
+						Buscar en esta zona
+					</Button>
+				</div>
 			) : null}
 			{!items.length ? (
 				<div

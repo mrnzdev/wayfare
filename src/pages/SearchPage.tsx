@@ -458,11 +458,21 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 	const resultsFor = (body: ReactNode) => (res.length ? body : emptyState());
 
 	return (
-		<Page current="salidas">
-			<div className="container-page">
-				{/* Map view on desktop: the map is the page, so the title steps aside and the map starts higher. */}
-				<div className={cn("flex flex-col gap-6 pt-12", isMap && "lg:pt-6")}>
-					<H1 className={cn(isMap && "lg:sr-only")}>Salidas</H1>
+		<Page current="salidas" mainClass={cn(isMap && "max-lg:pb-0")}>
+			{/* Map view: the map is the page, so the title steps aside. Below desktop the page is exactly
+			    one screen (search, toolbar, then the map to the bottom edge): no page scroll to fight the map's
+			    pan, and the list is one tap away on "Ver lista". */}
+			<div
+				className={cn(
+					"container-page",
+					isMap &&
+						"max-lg:flex max-lg:h-[calc(100dvh-var(--spacing-header))] max-lg:flex-col",
+				)}
+			>
+				<div
+					className={cn("flex flex-col gap-6 pt-12", isMap && "pt-4 lg:pt-6")}
+				>
+					<H1 className={cn(isMap && "sr-only")}>Salidas</H1>
 					<SearchBar
 						key={barKey}
 						collapsible
@@ -494,7 +504,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 				<div
 					className={cn(
 						"mt-8 flex min-h-control-sm flex-col items-stretch justify-between gap-x-4 gap-y-3 md:mt-12 md:flex-row md:flex-wrap md:items-center",
-						isMap && "lg:mt-6",
+						isMap && "mt-4 md:mt-6",
 					)}
 				>
 					<h2
@@ -593,8 +603,8 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 				/>
 				{isMap ? (
 					// Map view: compact list beside a sticky map; filters move to the sheet.
-					<div className="mt-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-[var(--spacing-aside)_minmax(0,1fr)]">
-						<section aria-label="Resultados" className="min-w-0">
+					<div className="mt-4 grid min-h-0 flex-1 grid-cols-1 items-start gap-6 md:mt-6 lg:grid-cols-[var(--spacing-aside)_minmax(0,1fr)]">
+						<section aria-label="Resultados" className="min-w-0 max-lg:hidden">
 							{resultsFor(
 								<div className="flex flex-col gap-3">
 									{res.map((t) => (
@@ -615,7 +625,8 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 								</div>,
 							)}
 						</section>
-						<div className="relative -order-1 -mx-(--gutter-page) h-[min(64dvh,520px)] min-h-100 md:mx-0 md:h-[min(62dvh,560px)] lg:sticky lg:top-6 lg:order-none lg:h-[calc(100dvh-var(--spacing)*12)] lg:min-h-130 max-md:*:rounded-none max-md:*:shadow-none">
+						{/* --map-bottom keeps the pin card clear of the floating "Ver lista" button. */}
+						<div className="relative -mx-(--gutter-page) h-full min-h-80 [--map-bottom:--spacing(16)] md:mx-0 md:mb-4 lg:sticky lg:top-6 lg:mb-0 lg:h-[calc(100dvh-var(--spacing)*12)] lg:min-h-130 lg:[--map-bottom:0px] max-md:*:rounded-none max-md:*:shadow-none">
 							<TourMap
 								items={mapItems}
 								selectedId={selId}
