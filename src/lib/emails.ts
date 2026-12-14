@@ -189,11 +189,31 @@ export function travellerMail(
 
 /** What the agency's staff get: a new booking (waiting for payment) or a payment. */
 export function staffMail(
-	kind: "received" | "confirmed",
+	kind: "received" | "confirmed" | "seatless",
 	b: BookingMail,
 	agency: Agency,
 	origin: string,
+	/** Mercado Pago's payment number, for "seatless" (to find it and refund it). */
+	paymentId = "",
 ): Mail {
+	if (kind === "seatless")
+		return {
+			subject: `Pago sin lugar ${b.code}: ${b.tourTitle}, ${formatDate(b.date)}`,
+			...layout(agency, {
+				heading: `${b.code} pagó, pero ya no había lugar`,
+				paragraphs: [
+					`${b.name} pagó ${formatMoney(b.total)} con Mercado Pago${paymentId ? ` (pago N.º ${paymentId})` : ""} después de que venció el tiempo para pagar, y para entonces los lugares de esta salida ya estaban ocupados. La reserva no quedó confirmada.`,
+					"Escribile para ofrecerle otra fecha o devolverle el dinero desde Mercado Pago. Si se lo devolvés, cancelá la reserva en el panel. En su página ya le avisamos que recibimos el pago y que lo vas a contactar.",
+					`Contacto: ${b.email}${b.phone ? ` · ${b.phone}` : ""}`,
+				],
+				facts: facts(b),
+				button: {
+					label: "Abrir en el panel",
+					href: `${origin}/admin/reservas`,
+				},
+				footer: `Aviso automático de ${agency.domain}.`,
+			}),
+		};
 	const paid = kind === "confirmed";
 	const how = b.payment ? PAID_WITH[b.payment.method] : undefined;
 	return {

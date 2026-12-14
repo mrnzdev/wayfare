@@ -91,6 +91,12 @@ function TripItem({ trip, past }: { trip: Trip; past: boolean }) {
 				Ver otras fechas
 			</ButtonLink>
 		);
+	} else if (trip.paidWithoutSeats) {
+		status = "Pago recibido";
+		tone = "outline";
+		note =
+			"Pagaste cuando ya no quedaba lugar. La agencia te va a escribir para ofrecerte otra fecha o devolverte el dinero.";
+		actions = detail;
 	} else if (trip.status === "received") {
 		const live = (trip.holdUntil ?? "") > new Date().toISOString();
 		status = live ? "Pago pendiente" : "Sin pagar";

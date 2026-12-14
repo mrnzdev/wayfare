@@ -32,6 +32,11 @@ import { db, loadTours, today } from "./catalog";
 import { emailBooking } from "./email";
 import { paymentLink } from "./payments";
 
+/** An approved payment on a booking still waiting (?1 agency, ?2 booking). */
+const PAID_WITHOUT_SEATS = `SELECT 1 FROM bookings b WHERE b.agency_id = ?1 AND b.id = ?2
+	AND b.status IN ('held', 'received') AND EXISTS (SELECT 1 FROM payments p
+	WHERE p.agency_id = b.agency_id AND p.booking_id = b.id AND p.status = 'approved')`;
+
 /** Holding and sending come from the site's own pages (not scripted from other sites). */
 const fromSite = createServerOnlyFn(async () => {
 	const { getRequest } = await import("@tanstack/react-start/server");
@@ -54,6 +59,8 @@ export type Booking = {
 	payment: Payment | null;
 	/** A cash coupon (Abitab, Redpagos) waiting to be paid, with its deadline. */
 	coupon: { expires: string } | null;
+	/** Paid (approved by Mercado Pago) but not confirmed: the seats were gone. The agency follows up. */
+	paidWithoutSeats: boolean;
 };
 
 export type BookingView = {
@@ -86,6 +93,9 @@ export const loadBooking = createServerOnlyFn(
 		)
 			.bind(AGENCY.id, id)
 			.first<{ expires: string }>();
+		const paid = await DB.prepare(PAID_WITHOUT_SEATS)
+			.bind(AGENCY.id, id)
+			.first();
 		return {
 			booking: {
 				id: String(r.id),
@@ -99,6 +109,7 @@ export const loadBooking = createServerOnlyFn(
 				contact: r.contact ? (JSON.parse(String(r.contact)) as Contact) : null,
 				payment: r.payment ? (JSON.parse(String(r.payment)) as Payment) : null,
 				coupon: coupon ? { expires: coupon.expires } : null,
+				paidWithoutSeats: !!paid,
 			},
 			detail: tourDetail(
 				found.tour,
@@ -239,6 +250,8 @@ export const submitBooking = createServerFn({ method: "POST" })
 		const view = await loadBooking(data.id);
 		if (!view) return { ok: false, reason: "gone" };
 		const { booking } = view;
+		// Paid after its seats were taken: never a second payment.
+		if (booking.paidWithoutSeats) return { ok: false, reason: "gone" };
 		// Sent already (double click, back button): carry on to paying.
 		if (booking.status === "received") return toPayment(data.id, null);
 		if (booking.status !== "held") return { ok: false, reason: "gone" };
@@ -253,7 +266,7 @@ export const startPayment = createServerFn({ method: "POST" })
 	.handler(async ({ data: id }): Promise<PayResult> => {
 		await fromSite();
 		const view = await loadBooking(id);
-		if (view?.booking.status !== "received")
+		if (view?.booking.status !== "received" || view.booking.paidWithoutSeats)
 			return { ok: false, reason: "gone" };
 		return toPayment(id, null);
 	});
@@ -277,6 +290,8 @@ export type Trip = {
 	couponExpires: string | null;
 	/** The first name it was booked under. */
 	name: string | null;
+	/** Paid after its seats were taken: the agency follows up (no paying again). */
+	paidWithoutSeats: boolean;
 };
 
 const isId = (x: unknown): x is string =>
@@ -300,7 +315,9 @@ export const myTrips = createServerFn({ method: "POST" })
 			 json_extract(t.data, '$.tone') AS tone,
 			 (SELECT p.expires FROM payments p WHERE p.agency_id = b.agency_id AND p.booking_id = b.id
 			   AND p.status IN ('pending', 'in_process') AND p.expires IS NOT NULL
-			   ORDER BY p.updated_at DESC LIMIT 1) AS coupon
+			   ORDER BY p.updated_at DESC LIMIT 1) AS coupon,
+			 b.status = 'received' AND EXISTS (SELECT 1 FROM payments p WHERE p.agency_id = b.agency_id
+			   AND p.booking_id = b.id AND p.status = 'approved') AS paid_without_seats
 			 FROM bookings b
 			 JOIN departures d ON d.agency_id = b.agency_id AND d.id = b.departure_id
 			 JOIN tours t ON t.agency_id = b.agency_id AND t.id = b.tour_id
@@ -326,6 +343,7 @@ export const myTrips = createServerFn({ method: "POST" })
 			holdUntil: r.hold_until ? String(r.hold_until) : null,
 			couponExpires: r.coupon ? String(r.coupon) : null,
 			name: r.name ? String(r.name).trim().split(/\s+/)[0] : null,
+			paidWithoutSeats: !!r.paid_without_seats,
 		}));
 	});
 

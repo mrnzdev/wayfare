@@ -71,27 +71,51 @@ export const emailBooking = createServerOnlyFn(
 		id: string,
 		kind: TravellerMail,
 		opts: { staff: boolean } = { staff: true },
-	) => {
-		const fail = (e: unknown) =>
-			console.error(`[email] booking ${id}: ${(e as Error).message}`);
-		try {
-			const { getRequest } = await import("@tanstack/react-start/server");
-			const origin = new URL(getRequest().url).origin;
-			const { waitUntil } = await import("cloudflare:workers");
-			const work = (async () => {
+	) =>
+		later(id, async (b, origin) => {
+			const sends = [send(b.email, travellerMail(kind, b, AGENCY, origin))];
+			if (kind !== "cancelled" && opts.staff && AGENCY.email.staff)
+				sends.push(
+					send(AGENCY.email.staff, staffMail(kind, b, AGENCY, origin)),
+				);
+			await Promise.all(sends);
+		}),
+);
+
+/** Tell the agency a traveller paid after their seats were taken (the traveller sees it on their page). */
+export const emailSeatless = createServerOnlyFn(
+	async (id: string, paymentId: string) =>
+		later(id, async (b, origin) => {
+			if (!AGENCY.email.staff)
+				throw new Error(
+					`paid ${paymentId} without seats; no staff email to tell`,
+				);
+			await send(
+				AGENCY.email.staff,
+				staffMail("seatless", b, AGENCY, origin, paymentId),
+			);
+		}),
+);
+
+/** Run a booking's email work after the response; failures are logged, never thrown. */
+async function later(
+	id: string,
+	work: (b: BookingMail, origin: string) => Promise<void>,
+) {
+	const fail = (e: unknown) =>
+		console.error(`[email] booking ${id}: ${(e as Error).message}`);
+	try {
+		const { getRequest } = await import("@tanstack/react-start/server");
+		const origin = new URL(getRequest().url).origin;
+		const { waitUntil } = await import("cloudflare:workers");
+		waitUntil(
+			(async () => {
 				const view = await loadBooking(id);
 				const b = view && toMail(view);
-				if (!b) return;
-				const sends = [send(b.email, travellerMail(kind, b, AGENCY, origin))];
-				if (kind !== "cancelled" && opts.staff && AGENCY.email.staff)
-					sends.push(
-						send(AGENCY.email.staff, staffMail(kind, b, AGENCY, origin)),
-					);
-				await Promise.all(sends);
-			})().catch(fail);
-			waitUntil(work);
-		} catch (e) {
-			fail(e);
-		}
-	},
-);
+				if (b) await work(b, origin);
+			})().catch(fail),
+		);
+	} catch (e) {
+		fail(e);
+	}
+}

@@ -12,7 +12,7 @@ import {
 } from "#/lib/payments";
 import type { BookingView } from "./bookings";
 import { db } from "./catalog";
-import { emailBooking } from "./email";
+import { emailBooking, emailSeatless } from "./email";
 
 const MP = "https://api.mercadopago.com";
 const env = createServerOnlyFn(
@@ -21,10 +21,16 @@ const env = createServerOnlyFn(
 
 /**
  * Apply a payment, as read from Mercado Pago, to its booking. Safe to repeat: the emails go out
- * only when the booking actually changes (paid, or refunded).
+ * only when the booking actually changes (paid, or refunded), or, for a payment that came after the
+ * seats were taken, the first time it's seen approved.
  */
 export const applyPayment = createServerOnlyFn(async (p: MpPayment) => {
 	const DB = await db();
+	const before = await DB.prepare(
+		"SELECT status FROM payments WHERE agency_id = ? AND id = ?",
+	)
+		.bind(AGENCY.id, String(p.id))
+		.first<{ status: string }>();
 	const statements = paymentStatements(p, AGENCY.id, new Date().toISOString());
 	const results = await DB.batch(
 		statements.map((s) => DB.prepare(s.sql).bind(...s.args)),
@@ -35,6 +41,22 @@ export const applyPayment = createServerOnlyFn(async (p: MpPayment) => {
 			await emailBooking(p.external_reference, "confirmed");
 		else if (p.status === "refunded" || p.status === "charged_back")
 			await emailBooking(p.external_reference, "cancelled");
+		return;
+	}
+	// Approved but the booking didn't confirm: it was paid after its seats went to someone else.
+	// ponytail: a webhook and the return page applying it at the same instant could both alert.
+	if (
+		p.status === "approved" &&
+		before?.status !== "approved" &&
+		p.external_reference
+	) {
+		const b = await DB.prepare(
+			"SELECT status FROM bookings WHERE agency_id = ? AND id = ?",
+		)
+			.bind(AGENCY.id, p.external_reference)
+			.first<{ status: string }>();
+		if (b?.status === "held" || b?.status === "received")
+			await emailSeatless(p.external_reference, String(p.id));
 	}
 });
 

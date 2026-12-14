@@ -93,3 +93,14 @@ test("staff: new booking and payment, with the contact and a link to the panel",
 	assert.match(p.subject, /^Pagada WF-ZK3F/);
 	assert.match(p.text, /en efectivo \(Abitab \/ Redpagos\)/);
 });
+
+test("staff: paid without seats, with the payment number and what to do", () => {
+	const s = staffMail("seatless", B, AGENCY, ORIGIN, "123456789");
+	assert.match(s.subject, /^Pago sin lugar WF-ZK3F/);
+	for (const part of [s.html, s.text]) {
+		assert.match(part, /pago N\.º 123456789/);
+		assert.match(part, /devolverle el dinero/);
+	}
+	assert.match(s.html, /Lucía &lt;b&gt;Prueba&lt;\/b&gt;/);
+	assert.match(s.text, new RegExp(`${ORIGIN}/admin/reservas`));
+});

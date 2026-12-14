@@ -194,12 +194,14 @@ export default function ConfirmationPage({
 		waiting &&
 		now !== null &&
 		new Date(booking.holdUntil ?? 0).getTime() <= now;
-	const checking = waiting && returning && !booking.coupon;
+	const checking =
+		waiting && returning && !booking.coupon && !booking.paidWithoutSeats;
 	useRecheck(checking);
 	const t = detail.tour;
 	const { total, code } = booking;
-	const status =
-		STATUS[booking.status === "held" ? "received" : booking.status];
+	const status = booking.paidWithoutSeats
+		? ({ label: "Pago recibido", tone: "outline" } as const)
+		: STATUS[booking.status === "held" ? "received" : booking.status];
 	const firstName = booking.contact?.name.split(/\s+/)[0];
 	const pay = booking.payment;
 	const travellers = [
@@ -272,6 +274,16 @@ export default function ConfirmationPage({
 									</H1>
 									<Lead className="motion-enter [--enter-delay:120ms] [--enter-y:8px]">
 										Tu reserva está paga y confirmada.
+									</Lead>
+								</>
+							) : booking.paidWithoutSeats ? (
+								<>
+									<H1>Recibimos tu pago, pero ya no quedaba lugar</H1>
+									<Lead>
+										Pagaste cuando el tiempo para pagar ya había terminado, y
+										los lugares de esta salida se ocuparon. La agencia ya está
+										avisada y te va a escribir para ofrecerte otra fecha o
+										devolverte el dinero. No hace falta que pagues de nuevo.
 									</Lead>
 								</>
 							) : checking ? (
