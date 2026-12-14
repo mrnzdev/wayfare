@@ -16,10 +16,11 @@ export const Route = createFileRoute("/confirmacion")({
 			: {}),
 	}),
 	loaderDeps: ({ search }) => search,
-	loader: async ({ deps }) => {
+	loader: async ({ deps, cause }) => {
 		// Back from Mercado Pago: read that payment from Mercado Pago and apply it now, so the page
-		// shows the result without waiting for the webhook.
-		if (deps.payment_id)
+		// shows the result without waiting for the webhook. Once: the page's rechecks ("stay") only
+		// reload the booking, which the webhook updates.
+		if (deps.payment_id && cause !== "stay")
 			await syncPayment({
 				data: { id: deps.reserva, paymentId: deps.payment_id },
 			});

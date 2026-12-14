@@ -13,7 +13,7 @@ export const FEW_SPOTS = 4;
 // A booking holds seats for good once paid (confirmed); while it's being filled in (held) or
 // waiting for payment (received), only until its hold_until. `now` is the ordinal of the current
 // time (ISO) in the statement using it; `except` leaves one booking out.
-const booked = (now: string, except = "") => `coalesce((
+export const booked = (now: string, except = "") => `coalesce((
 	SELECT sum(b.adults + b.children) FROM bookings b
 	WHERE b.agency_id = d.agency_id AND b.departure_id = d.id${except}
 	AND (b.status = 'confirmed' OR (b.status IN ('held', 'received') AND b.hold_until > ${now}))

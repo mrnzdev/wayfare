@@ -7,6 +7,7 @@ import { AGENCY } from "#/data/agency";
 import { isSameOrigin } from "#/lib/access";
 import {
 	type BookingStatus,
+	booked,
 	bookingCode,
 	bookingId,
 	type Contact,
@@ -154,9 +155,7 @@ export const holdSeats = createServerFn({ method: "POST" })
 		// Not held: say why, so the page can offer the right way out.
 		const row = await DB.prepare(
 			`SELECT d.status, d.date, d.capacity, t.published, json_extract(t.data, '$.groupSize') AS group_size,
-			 coalesce((SELECT sum(b.adults + b.children) FROM bookings b WHERE b.agency_id = d.agency_id
-			   AND b.departure_id = d.id AND (b.status IN ('received', 'confirmed')
-			   OR (b.status = 'held' AND b.hold_until > ?3))), 0) AS booked
+			 ${booked("?3")} AS booked
 			 FROM departures d JOIN tours t ON t.agency_id = d.agency_id AND t.id = d.tour_id
 			 WHERE d.agency_id = ?1 AND d.id = ?2`,
 		)

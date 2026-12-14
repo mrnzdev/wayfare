@@ -142,6 +142,32 @@ test("a coupon issued after the hold ran out doesn't bring the seats back", () =
 	assert.equal(booking().hold_until, PAY_UNTIL);
 });
 
+test("paid after the hold ran out: confirms while the seats are free, not once they're gone", () => {
+	const late = setup();
+	late.pay({}, AFTER);
+	assert.equal(late.booking().status, "confirmed", "seats still free");
+
+	const { db, pay, booking } = setup();
+	// Someone else takes 9 of the 10 seats after b1's hold ran out.
+	db.prepare(HOLD_SQL).run(
+		A,
+		"b2",
+		"WF-2",
+		"d",
+		9,
+		0,
+		"2027-01-01T13:30:00.000Z",
+		AFTER,
+		TODAY,
+	);
+	pay({}, AFTER);
+	assert.equal(booking().status, "received", "no overbooking");
+	const p = db
+		.prepare("SELECT status FROM payments WHERE id = '555'")
+		.get() as { status: string };
+	assert.equal(p.status, "approved", "the payment is still recorded");
+});
+
 test("a refund or chargeback cancels a paid booking and frees its seats", () => {
 	const { pay, booking, seats } = setup();
 	pay({});

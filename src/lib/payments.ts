@@ -4,6 +4,8 @@
 // https://www.mercadopago.com.uy/developers/es/reference/online-payments/checkout-pro-preferences/create-preference/post
 // https://www.mercadopago.com.mx/developers/en/docs/checkout-pro-preferences/optional-notifications
 
+import { booked } from "./bookings.ts";
+
 /** The part of a Mercado Pago payment (GET /v1/payments/:id) this site uses. */
 export type MpPayment = {
 	id: number | string;
@@ -105,7 +107,9 @@ export async function verifyWebhook(p: {
 
 /**
  * What a payment does, as statements to run together (one batch). Always records the payment. Then:
- * - approved, in pesos, for at least the total: the booking is paid (confirmed) and keeps its seats.
+ * - approved, in pesos, for at least the total: the booking is paid (confirmed) and keeps its seats,
+ *   as long as it still has them: within its hold, or, once the hold ran out, if they're still free.
+ *   Paid after the seats went to someone else, the payment is recorded and the booking stays as is.
  * - pending with a cash coupon, while the booking still holds its seats: they stay held until the
  *   coupon expires, so whoever is on their way to Abitab doesn't lose them.
  * - refunded or charged back: a paid booking becomes cancelled (its seats free up).
@@ -141,7 +145,11 @@ export function paymentStatements(p: MpPayment, agencyId: string, now: string) {
 		out.push({
 			sql: `UPDATE bookings SET status = 'confirmed', paid_at = ?4, hold_until = NULL, updated_at = ?4,
 				payment = json_object('method', ?5, 'installments', ?6)
-				WHERE agency_id = ?1 AND id = ?2 AND status IN ('held', 'received') AND total <= ?3`,
+				WHERE agency_id = ?1 AND id = ?2 AND status IN ('held', 'received') AND total <= ?3
+				AND (hold_until > ?4 OR EXISTS (
+					SELECT 1 FROM departures d WHERE d.agency_id = ?1 AND d.id = bookings.departure_id
+						AND d.capacity - ${booked("?4", " AND b.id != bookings.id")} >= bookings.adults + bookings.children
+				))`,
 			args: [
 				agencyId,
 				booking,
