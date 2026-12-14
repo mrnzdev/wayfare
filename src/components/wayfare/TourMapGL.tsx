@@ -132,7 +132,13 @@ export default function TourMapGL(p: TourMapProps) {
 		const pt = m.project([it.lng, it.lat]);
 		const c = m.getContainer();
 		// Phones: the card docked at the bottom covers that part of the map, so the pin must sit above it.
-		const bottom = dock.current ? dock.current.offsetTop : c.clientHeight;
+		// Elsewhere, under the page's own bottom buttons there must be no pin, nor the lower half of its
+		// card (about 120px) when the card opens beside it.
+		const inset =
+			parseFloat(getComputedStyle(box.current ?? c).paddingBottom) || 0;
+		const bottom = dock.current
+			? dock.current.offsetTop
+			: c.clientHeight - inset - (inset ? 120 : 0);
 		if (
 			pt.x < 64 ||
 			pt.x > c.clientWidth - 64 ||
@@ -284,7 +290,8 @@ export default function TourMapGL(p: TourMapProps) {
 			ref={box}
 			aria-label={p.label || "Mapa de tours"}
 			className={cn(
-				"relative isolate size-full min-h-90 overflow-hidden rounded-lg bg-muted shadow-[inset_0_0_0_1px_var(--line)]",
+				// pb: the page's bottom buttons (--map-bottom), read back as pixels when panning to a pin.
+				"relative isolate size-full min-h-90 overflow-hidden rounded-lg pb-(--map-bottom) bg-muted shadow-[inset_0_0_0_1px_var(--line)]",
 				p.className,
 			)}
 			onKeyDown={(e) => {

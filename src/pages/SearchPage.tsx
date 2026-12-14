@@ -466,7 +466,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 				className={cn(
 					"container-page",
 					isMap &&
-						"max-lg:flex max-lg:h-[calc(100dvh-var(--spacing-header))] max-lg:flex-col",
+						"max-lg:flex max-lg:min-h-[calc(100dvh-var(--spacing-header))] max-lg:flex-col",
 				)}
 			>
 				<div
@@ -603,7 +603,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 				/>
 				{isMap ? (
 					// Map view: compact list beside a sticky map; filters move to the sheet.
-					<div className="mt-4 grid min-h-0 flex-1 grid-cols-1 items-start gap-6 md:mt-6 lg:grid-cols-[var(--spacing-aside)_minmax(0,1fr)]">
+					<div className="mt-4 grid flex-1 grid-cols-1 items-start gap-6 max-lg:flex max-lg:flex-col md:mt-6 lg:grid-cols-[var(--spacing-aside)_minmax(0,1fr)]">
 						<section aria-label="Resultados" className="min-w-0 max-lg:hidden">
 							{resultsFor(
 								<div className="flex flex-col gap-3">
@@ -626,7 +626,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 							)}
 						</section>
 						{/* --map-bottom keeps the pin card clear of the floating "Ver lista" button. */}
-						<div className="relative -mx-(--gutter-page) h-full min-h-80 [--map-bottom:--spacing(16)] md:mx-0 md:mb-4 lg:sticky lg:top-6 lg:mb-0 lg:h-[calc(100dvh-var(--spacing)*12)] lg:min-h-130 lg:[--map-bottom:0px] max-md:*:rounded-none max-md:*:shadow-none">
+						<div className="relative -mx-(--gutter-page) min-h-80 self-stretch max-lg:grid max-lg:flex-1 [--map-bottom:--spacing(16)] md:mx-0 md:mb-4 lg:sticky lg:top-6 lg:mb-0 lg:h-[calc(100dvh-var(--spacing)*12)] lg:min-h-130 lg:[--map-bottom:0px] max-md:*:rounded-none max-md:*:shadow-none">
 							<TourMap
 								items={mapItems}
 								selectedId={selId}
