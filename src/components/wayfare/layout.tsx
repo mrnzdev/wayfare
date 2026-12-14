@@ -2,15 +2,6 @@ import { ExternalLink, Menu, Monitor, Moon, Sun, User } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "#/components/ui/button";
 import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuGroup,
-	DropdownMenuLabel,
-	DropdownMenuRadioGroup,
-	DropdownMenuRadioItem,
-	DropdownMenuTrigger,
-} from "#/components/ui/dropdown-menu";
-import {
 	NavigationMenu,
 	NavigationMenuItem,
 	NavigationMenuLink,
@@ -42,76 +33,66 @@ const THEME_ICON = { system: Monitor, light: Sun, dark: Moon } satisfies Record<
 	unknown
 >;
 
-/** Header theme control: an icon showing the current choice, opening a Sistema/Claro/Oscuro menu. */
-export function ThemeMenu(p: { className?: string }) {
+/**
+ * Theme choice as a segmented control: one click, and the current choice is always visible.
+ * `compact` (desktop header) shows icons only, named by tooltips; otherwise icons and labels
+ * (phone menu, style guide). One thumb slides under the active option.
+ */
+export function ThemeSwitch(p: { compact?: boolean; className?: string }) {
 	const [pref, setPref] = useTheme();
-	const Current = THEME_ICON[pref];
-	const label = THEME_OPTIONS.find((o) => o.value === pref)?.label;
-	return (
-		<DropdownMenu>
-			<Tooltip>
-				<TooltipTrigger
-					render={
-						<DropdownMenuTrigger
-							render={
-								<Button
-									variant="ghost"
-									size="icon"
-									aria-label={`Tema: ${label}`}
-									className={p.className}
-								/>
-							}
-						/>
-					}
-				>
-					<Current className="size-5" />
-				</TooltipTrigger>
-				<TooltipContent>Tema</TooltipContent>
-			</Tooltip>
-			<DropdownMenuContent align="end" className="w-44">
-				<DropdownMenuGroup>
-					<DropdownMenuLabel>Tema</DropdownMenuLabel>
-					<DropdownMenuRadioGroup
-						value={pref}
-						onValueChange={(v) => setPref(v as ThemePref)}
-					>
-						{THEME_OPTIONS.map((o) => {
-							const I = THEME_ICON[o.value];
-							return (
-								<DropdownMenuRadioItem
-									key={o.value}
-									value={o.value}
-									closeOnClick
-								>
-									<I className="text-muted-foreground" />
-									{o.label}
-								</DropdownMenuRadioItem>
-							);
-						})}
-					</DropdownMenuRadioGroup>
-				</DropdownMenuGroup>
-			</DropdownMenuContent>
-		</DropdownMenu>
-	);
-}
-
-/** The same choice as a segmented control (phone menu, style guide). */
-export function ThemeSwitch(p: { className?: string }) {
-	const [pref, setPref] = useTheme();
+	// The server renders "system" and the saved choice arrives on hydration: the thumb only
+	// slides once the visitor changes it, never on page load.
+	const [changed, setChanged] = useState(false);
+	const i = THEME_OPTIONS.findIndex((o) => o.value === pref);
 	return (
 		<ToggleGroup
 			variant="segment"
 			aria-label="Tema"
-			className={cn("w-full", p.className)}
+			className={cn(
+				"relative isolate gap-0",
+				!p.compact && "w-full",
+				p.className,
+			)}
 			value={[pref]}
-			onValueChange={(v) => v[0] && setPref(v[0] as ThemePref)}
+			onValueChange={(v) => {
+				if (!v[0]) return;
+				setChanged(true);
+				setPref(v[0] as ThemePref);
+			}}
 		>
+			<span
+				aria-hidden
+				className={cn(
+					"absolute inset-y-1 left-1 -z-1 w-[calc((100%-8px)/3)] rounded-pill bg-card shadow-raised",
+					changed &&
+						"transition-transform duration-200 ease-wf motion-reduce:transition-none",
+				)}
+				style={{ transform: `translateX(${i * 100}%)` }}
+			/>
 			{THEME_OPTIONS.map((o) => {
 				const I = THEME_ICON[o.value];
-				return (
-					<ToggleGroupItem key={o.value} value={o.value}>
-						<I /> {o.label}
+				const item = (
+					<ToggleGroupItem
+						key={o.value}
+						value={o.value}
+						aria-label={p.compact ? o.label : undefined}
+						// The thumb is the "on" surface, so the item itself stays clear.
+						className={cn(
+							"data-pressed:bg-transparent data-pressed:shadow-none",
+							p.compact && "w-8 flex-none px-0",
+						)}
+					>
+						<I aria-hidden />
+						{p.compact ? null : o.label}
 					</ToggleGroupItem>
+				);
+				return p.compact ? (
+					<Tooltip key={o.value}>
+						<TooltipTrigger render={item} />
+						<TooltipContent>{o.label}</TooltipContent>
+					</Tooltip>
+				) : (
+					item
 				);
 			})}
 		</ToggleGroup>
@@ -178,7 +159,7 @@ export function Header(p: {
 				</NavigationMenu>
 
 				<div className="ml-auto flex items-center gap-2">
-					<ThemeMenu className="hidden lg:inline-flex" />
+					<ThemeSwitch compact className="hidden lg:flex" />
 					{p.account ? (
 						<Tooltip>
 							<TooltipTrigger
