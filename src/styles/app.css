@@ -79,6 +79,35 @@
 	}
 }
 
+/* Things that appear in place (a confirmation, an error, a control): fade in, optionally from a
+   little smaller (--enter-scale) or offset (--enter-y), on first render via @starting-style.
+   --enter-opacity: 1 keeps it visible and only scales it (a "pop"). */
+@utility motion-enter {
+	transition-property: opacity, scale, translate;
+	transition-duration: var(--enter-duration, 300ms);
+	transition-timing-function: var(--ease-wf);
+	transition-delay: var(--enter-delay, 0ms);
+	@starting-style {
+		opacity: var(--enter-opacity, 0);
+		scale: var(--enter-scale, 1);
+		translate: 0 var(--enter-y, 0);
+	}
+}
+/* <details> that opens and closes by height. Browsers without ::details-content keep the snap. */
+@utility motion-collapse {
+	interpolate-size: allow-keywords;
+	&::details-content {
+		block-size: 0;
+		overflow-y: clip;
+		transition:
+			block-size 200ms var(--ease-wf),
+			content-visibility 200ms allow-discrete;
+	}
+	&[open]::details-content {
+		block-size: auto;
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.motion-pop,
 	.motion-dialog {
@@ -92,6 +121,12 @@
 		&[data-ending-style] {
 			translate: none;
 			opacity: 0;
+		}
+	}
+	.motion-enter {
+		@starting-style {
+			scale: 1;
+			translate: none;
 		}
 	}
 }
@@ -132,10 +167,16 @@
 	mark {
 		@apply rounded-[0.12em] bg-citron px-[0.12em] text-on-citron;
 	}
-	/* Reduced motion means no movement, not no change: overlays keep their fade (they drop the
-	   movement themselves, above); everything else stops. */
+	/* Reduced motion means no movement, not no change: overlays and things that
+	   appear keep their fade (they drop the movement themselves, above); everything else stops. */
 	@media (prefers-reduced-motion: reduce) {
-		*:not(.motion-pop, .motion-dialog, .motion-fade, .motion-sheet),
+		*:not(
+				.motion-pop,
+				.motion-dialog,
+				.motion-fade,
+				.motion-sheet,
+				.motion-enter
+			),
 		*::before,
 		*::after {
 			transition-duration: 0.01ms !important;

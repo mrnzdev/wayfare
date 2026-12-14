@@ -531,28 +531,43 @@ export default function AdminTourPage({
 						className="flex flex-1 items-center gap-2 text-small text-muted-foreground"
 						aria-live="polite"
 					>
+						{/* Keyed, so each status fades in as it replaces the last. */}
 						{creating ? (
 							"Las salidas se agregan después de crearlo."
 						) : dirty ? (
-							<>
-								<span className="size-2 rounded-full bg-brand" aria-hidden />
+							<span
+								key="dirty"
+								className="motion-enter flex items-center gap-2 [--enter-duration:150ms]"
+							>
+								<span
+									className="motion-enter size-2 rounded-full bg-brand [--enter-duration:150ms] [--enter-opacity:1] [--enter-scale:0.5]"
+									aria-hidden
+								/>
 								Hay cambios sin guardar
-							</>
+							</span>
 						) : (
-							"Todo guardado"
+							<span
+								key="saved"
+								className="motion-enter [--enter-duration:150ms]"
+							>
+								Todo guardado
+							</span>
 						)}
 					</span>
 					{dirty && !creating ? (
-						<Button
-							type="button"
-							variant="ghost"
-							onClick={() => {
-								setV(saved);
-								setErrors({});
-							}}
-						>
-							Descartar
-						</Button>
+						// Its own wrapper: the button keeps its press and hover transitions.
+						<span className="motion-enter [--enter-duration:150ms] [--enter-scale:0.96]">
+							<Button
+								type="button"
+								variant="ghost"
+								onClick={() => {
+									setV(saved);
+									setErrors({});
+								}}
+							>
+								Descartar
+							</Button>
+						</span>
 					) : null}
 					<Button
 						type="submit"
@@ -985,7 +1000,7 @@ function Departures(p: {
 				groupSize={p.groupSize}
 			/>
 			{past.length ? (
-				<details className="group rounded-lg border">
+				<details className="group motion-collapse rounded-lg border">
 					<summary className="cursor-pointer list-none rounded-lg px-5 py-4 font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
 						Salidas pasadas ({past.length})
 					</summary>

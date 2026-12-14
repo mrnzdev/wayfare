@@ -213,7 +213,8 @@ function FieldError({
 			role="alert"
 			data-slot="field-error"
 			className={cn(
-				"flex items-start gap-2 text-small font-medium text-destructive",
+				// Appears quickly and without a jolt: a short fade down into place.
+				"motion-enter flex items-start gap-2 text-small font-medium text-destructive [--enter-duration:150ms] [--enter-y:-4px]",
 				className,
 			)}
 			{...props}

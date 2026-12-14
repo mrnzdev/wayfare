@@ -204,7 +204,15 @@ export default function TourPage({
 				})}
 				{iconAction(
 					"Guardar en favoritos",
-					<Heart className={saved ? "size-5 fill-current" : "size-5"} />,
+					// Saving pops the heart (a fresh element, so @starting-style runs); removing just empties it.
+					saved ? (
+						<Heart
+							key="on"
+							className="motion-enter size-5 fill-current [--enter-duration:200ms] [--enter-opacity:1] [--enter-scale:0.8]"
+						/>
+					) : (
+						<Heart key="off" className="size-5" />
+					),
 					{
 						"aria-pressed": saved,
 						onClick: () => {

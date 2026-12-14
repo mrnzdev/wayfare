@@ -349,7 +349,7 @@ export default function CheckoutPage({ view }: { view: BookingView }) {
 					<H1 className="mt-8">Completá tus datos</H1>
 					<Split className="mt-8">
 						{/* Phones and tablets: one line with the trip and total, so the form starts in the first screen. */}
-						<details className="group -mt-4 rounded-lg bg-card shadow-[inset_0_0_0_1px_var(--line)] lg:hidden">
+						<details className="group motion-collapse -mt-4 rounded-lg bg-card shadow-[inset_0_0_0_1px_var(--line)] lg:hidden">
 							<summary className="flex cursor-pointer list-none items-center gap-3 rounded-lg px-4 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
 								<span className="flex min-w-0 flex-1 flex-col">
 									<span className="truncate font-semibold">{t.title}</span>
@@ -361,7 +361,7 @@ export default function CheckoutPage({ view }: { view: BookingView }) {
 									{formatMoney(total)}
 								</span>
 								<ChevronDown
-									className="size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+									className="size-5 shrink-0 text-muted-foreground transition-transform duration-200 ease-wf group-open:rotate-180"
 									aria-hidden
 								/>
 							</summary>

@@ -262,14 +262,17 @@ export default function ConfirmationPage({
 								</>
 							) : booking.status === "confirmed" ? (
 								<>
-									<IconTile ok>
+									{/* The payoff of the booking: the check pops in, then the words follow. */}
+									<IconTile ok className="motion-enter [--enter-scale:0.9]">
 										<Check className="size-6" strokeWidth={2.5} />
 									</IconTile>
-									<H1>
+									<H1 className="motion-enter [--enter-delay:60ms] [--enter-y:8px]">
 										¡Listo{firstName ? `, ${firstName}` : ""}! Nos vemos en{" "}
 										{t.place}.
 									</H1>
-									<Lead>Tu reserva está paga y confirmada.</Lead>
+									<Lead className="motion-enter [--enter-delay:120ms] [--enter-y:8px]">
+										Tu reserva está paga y confirmada.
+									</Lead>
 								</>
 							) : checking ? (
 								<>
