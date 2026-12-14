@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowRight, Check } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import {
 	Eyebrow,
@@ -83,6 +83,8 @@ export default function HomePage() {
 	// "Cuándo" counts on the home page: every tour, for the default group of 2.
 	const when = whenInfo(toFilters({}), tours);
 	const [types, setTypes] = useState<string[]>([]);
+	// Cards that come in from a filter change fade in; the first render doesn't animate.
+	const [filtered, setFiltered] = useState(false);
 	// "Próximas salidas" means soonest first: the same rules as /salidas sorted by next departure,
 	// so the chip counts match what the chips show.
 	const f = { ...toFilters({ orden: "date" }), types };
@@ -196,41 +198,65 @@ export default function HomePage() {
 							<Eyebrow>{HOME.season}</Eyebrow>
 							<H2 id="next-h">Próximas salidas</H2>
 						</div>
-						<ButtonLink href="/salidas" variant="outline">
+						{/* Carries the chosen types over, so "all" means all of what they're looking at. */}
+						<ButtonLink
+							href={
+								types.length ? `/salidas?tipo=${types.join(",")}` : "/salidas"
+							}
+							variant="outline"
+						>
 							Ver todas las salidas
 							<ArrowRight data-icon="inline-end" />
 						</ButtonLink>
 					</div>
+					{/* One row that scrolls to the screen's edges on phones. "Todas" is on when nothing is
+					    picked and clears the picks; the rest add up. Fill alone shows what's on, so chips keep
+					    their width and the row never shifts. */}
 					<ToggleGroup
 						variant="chip"
 						multiple
 						aria-label="Filtrar por tipo de experiencia"
-						value={types}
-						onValueChange={setTypes}
-						className="-m-1 mb-5 w-auto max-w-none overflow-x-auto p-1 [scrollbar-width:none]"
+						value={types.length ? types : ["all"]}
+						onValueChange={(v) => {
+							const next =
+								v.includes("all") && types.length
+									? []
+									: v.filter((x) => x !== "all");
+							setTypes(next);
+							setFiltered(true);
+						}}
+						className="-mx-(--gutter-page) mb-5 w-auto max-w-none scroll-px-(--gutter-page) overflow-x-auto px-(--gutter-page) py-1 [scrollbar-width:none] lg:mx-0 lg:px-0"
 					>
-						{opts.map((o) => (
-							<ToggleGroupItem
-								key={o.value}
-								value={o.value}
-								// Like the search sidebar: no results, no chip (unless it is on, so it can be removed).
-								disabled={!o.count && !types.includes(o.value)}
-								className="group/chip"
-							>
-								{types.includes(o.value) ? <Check /> : null}
-								{o.label}
-								<span className="type-label text-muted-foreground group-data-pressed/chip:text-inherit">
-									{o.count}
-								</span>
-							</ToggleGroupItem>
-						))}
+						<ToggleGroupItem value="all">Todas</ToggleGroupItem>
+						{opts
+							// No tours, no chip (unless it's on, so it can be taken off).
+							.filter((o) => o.count || types.includes(o.value))
+							.map((o) => (
+								<ToggleGroupItem
+									key={o.value}
+									value={o.value}
+									aria-label={`${o.label}, ${plural(o.count, "tour", "tours")}`}
+									className="group/chip"
+								>
+									{o.label}
+									<span className="text-xs text-muted-foreground tabular-nums group-data-pressed/chip:text-background/70">
+										{o.count}
+									</span>
+								</ToggleGroupItem>
+							))}
 					</ToggleGroup>
 					<p className="sr-only" aria-live="polite">
 						{plural(list.length, "tour", "tours")}
 					</p>
 					<Grid>
 						{list.map((t) => (
-							<TourCardFor key={t.id} tour={t} />
+							<TourCardFor
+								key={t.id}
+								tour={t}
+								className={
+									filtered ? "motion-enter [--enter-duration:200ms]" : undefined
+								}
+							/>
 						))}
 					</Grid>
 				</Section>
