@@ -628,6 +628,14 @@ export function Gallery(p: {
 					>
 						<img
 							src={i ? x.thumb || x.src : x.src}
+							// The cover offers both sizes: a phone (where this mosaic is hidden) then picks the
+							// small one the carousel already shows, instead of fetching the full photo too.
+							srcSet={
+								!i && x.thumb ? `${x.thumb} 800w, ${x.src} 1600w` : undefined
+							}
+							sizes={
+								!i && x.thumb ? "(min-width: 720px) 50vw, 100vw" : undefined
+							}
 							alt=""
 							loading={i ? "lazy" : "eager"}
 							decoding="async"
