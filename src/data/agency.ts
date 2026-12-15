@@ -84,6 +84,7 @@ type Home = {
 		name: string;
 		origin: string;
 		date: string;
+		/** The tour's id: the review names it and links to it. */
 		tour: string;
 	}[];
 	/** Destination tiles: each opens /salidas with this search. */
@@ -198,7 +199,7 @@ export const AGENCY: Agency = {
 				name: "Lucía Fernández",
 				origin: "Buenos Aires",
 				date: "Enero 2027",
-				tour: "Colonia y Carmelo",
+				tour: "colonia",
 			},
 			{
 				quote:
@@ -206,7 +207,7 @@ export const AGENCY: Agency = {
 				name: "Rafael Souza",
 				origin: "Porto Alegre",
 				date: "Marzo 2027",
-				tour: "Cabo Polonio sin apuro",
+				tour: "polonio",
 			},
 			{
 				quote:
@@ -214,7 +215,7 @@ export const AGENCY: Agency = {
 				name: "Martina Pereira",
 				origin: "Montevideo",
 				date: "Abril 2027",
-				tour: "Ruta del Tannat",
+				tour: "tannat",
 			},
 		],
 		destinations: [
