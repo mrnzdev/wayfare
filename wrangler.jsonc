@@ -3,5 +3,46 @@
   "name": "wayfare",
   "compatibility_date": "2025-09-02",
   "compatibility_flags": ["nodejs_compat"],
-  "main": "@tanstack/react-start/server-entry"
+  "main": "src/server.ts",
+  // Local dev works with this placeholder id. For production: `pnpm wrangler d1 create wayfare` and
+  // paste the id it prints here.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "wayfare",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Booking emails (Cloudflare Email Sending). AGENCY.email.from must be on a domain set up for
+  // sending (`pnpm wrangler email sending enable <domain>`). Local dev only logs them.
+  "send_email": [{ "name": "EMAIL" }],
+  // Cloudflare Access in front of /admin: set both in production (see README). Unset, the admin only
+  // opens on the local dev server.
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": ""
+  },
+  "env": {
+    // Staging: its own Worker and its own database, for testing with sample data, Access and Mercado
+    // Pago test credentials. Deploy with `pnpm deploy:staging`. Bindings and vars aren't inherited
+    // from the top level, so they're all repeated here.
+    "staging": {
+      "name": "wayfare-staging",
+      "workers_dev": true,
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "wayfare-staging",
+          "database_id": "5fda01d3-305d-4ba2-9347-f942eb634029",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "send_email": [{ "name": "EMAIL" }],
+      "vars": {
+        "ACCESS_TEAM_DOMAIN": "",
+        "ACCESS_AUD": ""
+      }
+    }
+  }
 }

@@ -1,12 +1,6 @@
 import { H1, Lead, Section } from "#/components/page";
-import { Page } from "#/components/site";
+import { Page, useCatalog } from "#/components/site";
 import { PHOTOS, type StockPhoto } from "#/data/photos";
-import { TOURS } from "#/data/tours";
-
-const GROUPS = [
-	{ id: "hero", title: "Portada" },
-	...TOURS.map((t) => ({ id: t.id, title: t.title })),
-];
 
 const link = "text-inherit underline underline-offset-3";
 
@@ -47,6 +41,10 @@ function Credit({ p }: { p: StockPhoto }) {
 }
 
 export default function CreditsPage() {
+	const groups = [
+		{ id: "hero", title: "Portada" },
+		...useCatalog().tours.map((t) => ({ id: t.id, title: t.title })),
+	];
 	return (
 		<Page current="">
 			<div className="container-page">
@@ -58,7 +56,7 @@ export default function CreditsPage() {
 						redimensionadas.
 					</Lead>
 				</div>
-				{GROUPS.map((g) => (
+				{groups.map((g) => (
 					<Section key={g.id} aria-labelledby={`cr-${g.id}`}>
 						<h2 id={`cr-${g.id}`} className="font-display text-h3">
 							{g.title}

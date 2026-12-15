@@ -1,39 +1,44 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { getTourDetail } from "#/data/tours";
+import { pageTitle } from "#/data/agency";
 import ConfirmationPage, {
 	type ConfirmationSearch,
 } from "#/pages/ConfirmationPage";
+import { getBooking } from "#/server/bookings";
+import { syncPayment } from "#/server/payments";
 
 export const Route = createFileRoute("/confirmacion")({
+	// Only the booking's private id: names and emails never travel in the URL.
 	validateSearch: (s: Record<string, unknown>): ConfirmationSearch => ({
-		tour: String(s.tour ?? ""),
-		salida: String(s.salida ?? ""),
-		adultos: Math.max(1, Number(s.adultos) || 1),
-		menores: Math.max(0, Number(s.menores) || 0),
-		codigo: String(s.codigo ?? ""),
-		nombre: s.nombre ? String(s.nombre) : undefined,
-		email: s.email ? String(s.email) : undefined,
-		pago: s.pago ? String(s.pago) : undefined,
-		cuotas: Number(s.cuotas) || undefined,
+		reserva: String(s.reserva ?? ""),
+		// Mercado Pago adds it on the way back (with other fields this page doesn't trust or need).
+		...(/^\d{1,20}$/.test(String(s.payment_id ?? ""))
+			? { payment_id: String(s.payment_id) }
+			: {}),
 	}),
-	loaderDeps: ({ search }) => ({ tour: search.tour, codigo: search.codigo }),
-	loader: ({ deps }) => {
-		const detail = getTourDetail(deps.tour);
-		if (!detail || !deps.codigo) throw redirect({ to: "/mis-viajes" });
-		return detail;
+	loaderDeps: ({ search }) => search,
+	loader: async ({ deps, cause }) => {
+		// Back from Mercado Pago: read that payment from Mercado Pago and apply it now, so the page
+		// shows the result without waiting for the webhook. Once: the page's rechecks ("stay") only
+		// reload the booking, which the webhook updates.
+		if (deps.payment_id && cause !== "stay")
+			await syncPayment({
+				data: { id: deps.reserva, paymentId: deps.payment_id },
+			});
+		const view = await getBooking({ data: deps.reserva });
+		if (!view) throw redirect({ to: "/mis-viajes" });
+		// Still being filled in: back to the form.
+		if (view.booking.status === "held")
+			throw redirect({ to: "/checkout", search: { reserva: deps.reserva } });
+		return { view, returning: !!deps.payment_id };
 	},
 	head: () => ({
 		meta: [
-			{ title: "Reserva recibida · Wayfare" },
+			{ title: pageTitle("Tu reserva") },
 			{ name: "robots", content: "noindex" },
 		],
 	}),
 	component: function Confirmacion() {
-		return (
-			<ConfirmationPage
-				detail={Route.useLoaderData()}
-				search={Route.useSearch()}
-			/>
-		);
+		const { view, returning } = Route.useLoaderData();
+		return <ConfirmationPage view={view} returning={returning} />;
 	},
 });

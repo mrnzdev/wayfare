@@ -52,7 +52,7 @@ type BadgeVariant = NonNullable<Parameters<typeof badgeVariants>[0]>["variant"];
 // Raised panel used by the booking box, waitlist and order summary.
 const panel = "gap-6 px-6 shadow-raised";
 
-function ErrorText(p: { id?: string; children: ReactNode }) {
+export function ErrorText(p: { id?: string; children: ReactNode }) {
 	return (
 		<FieldError id={p.id}>
 			<TriangleAlert className="mt-0.5 size-4 shrink-0" />
@@ -543,7 +543,12 @@ export function WaitlistPanel(p: WaitlistPanelProps) {
 						) : null}
 					</div>
 				) : (
-					<form className="flex flex-col gap-6" noValidate onSubmit={submit}>
+					<form
+						method="post"
+						className="flex flex-col gap-6"
+						noValidate
+						onSubmit={submit}
+					>
 						<p>
 							{p.message ||
 								"Todas las fechas están completas. Dejanos tu email y te avisamos si se libera un lugar o abrimos una salida nueva."}
@@ -648,7 +653,7 @@ export function WaitlistPanel(p: WaitlistPanelProps) {
 						</div>
 						<Assurance>
 							{p.waitingCount
-								? `${p.waitingCount} personas ya están en la lista. Un solo aviso por fecha, sin spam.`
+								? `${p.waitingCount === 1 ? "1 persona ya está" : `${p.waitingCount} personas ya están`} en la lista. Un solo aviso por fecha, sin spam.`
 								: "Un solo aviso por fecha, sin spam."}
 						</Assurance>
 					</form>
@@ -765,7 +770,7 @@ export function StickyBookingBar(p: {
 							/>
 						}
 					>
-						<WhatsAppIcon className="size-[22px]" />
+						<WhatsAppIcon className="size-6" />
 					</Button>
 				) : null}
 				{cta.href ? (
@@ -851,7 +856,7 @@ export function CheckoutSteps(p: {
 								)}
 							>
 								{state === "done" ? (
-									<Check className="size-4" strokeWidth={2.6} />
+									<Check className="size-4" strokeWidth={2.5} />
 								) : (
 									i + 1
 								)}
@@ -955,7 +960,7 @@ export function PaymentOptions(p: {
 									<RadioGroupItem value={o.id} id={`${id}-${o.id}`} />
 									<Icon
 										name={o.icon || "card"}
-										className="size-[22px] shrink-0 text-muted-foreground"
+										className="size-6 shrink-0 text-muted-foreground"
 									/>
 									<FieldContent className="gap-0">
 										<FieldTitle>{o.label}</FieldTitle>

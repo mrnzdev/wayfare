@@ -1,8 +1,8 @@
-import { Link } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AGENCY } from "#/data/agency";
 import { PHOTOS } from "#/data/photos";
-import { departuresOf, type Tour } from "#/data/tours";
+import type { Catalog, Tour } from "#/lib/catalog";
 import { inWhen, nextDeparture, type When } from "#/lib/search";
 import { cn } from "#/lib/utils";
 import { Badge } from "./ui/badge";
@@ -11,6 +11,7 @@ import {
 	Header,
 	hasRoom,
 	type LinkProps,
+	Logo,
 	TourCard,
 	type TourCardProps,
 } from "./wayfare";
@@ -43,6 +44,10 @@ export function AppLink({ href, ...rest }: LinkProps) {
 	);
 }
 
+const root = getRouteApi("__root__");
+/** The agency's catalog (tours with upcoming departures), loaded once by the root route. */
+export const useCatalog = (): Catalog => root.useLoaderData();
+
 export function badge(b?: Tour["badge"]) {
 	if (b === "new") return <Badge variant="citron">Nueva ruta</Badge>;
 	if (b === "guaranteed")
@@ -68,7 +73,7 @@ export function TourCardFor({
 } & Partial<TourCardProps>) {
 	const ctx = search || { who: 1 };
 	const departure = nextDeparture(t, ctx);
-	const open = departuresOf(t).filter(
+	const open = t.departures.filter(
 		(d) => d.status !== "soldout" && inWhen(d, ctx),
 	);
 	const moreDates = Math.max(
@@ -88,7 +93,8 @@ export function TourCardFor({
 			groupSize={t.groupSize}
 			pace={t.pace}
 			price={t.price}
-			rating={t.rating}
+			// No stars until someone has rated it.
+			rating={t.reviews > 0 ? t.rating : undefined}
 			reviews={t.reviews}
 			tone={t.tone}
 			soldOut={t.soldOut}
@@ -105,10 +111,24 @@ export function TourCardFor({
 
 export type Section = "salidas" | "viajes" | "";
 
+/** The agency's logo: its image (a light one on the dark footer) or its name as a wordmark. */
+export function AgencyLogo(p: { size: number; inverse?: boolean }) {
+	const { logo, name } = AGENCY;
+	return (
+		<Logo
+			size={p.size}
+			inverse={p.inverse}
+			src={(p.inverse && logo.srcOnDark) || logo.src}
+			name={logo.src ? name : logo.text || name}
+		/>
+	);
+}
+
 export function SiteHeader({ current }: { current: Section }) {
 	return (
 		<Header
 			agencyName={AGENCY.name}
+			logo={<AgencyLogo size={24} />}
 			account={{
 				label: "Mis viajes",
 				href: "/mis-viajes",
@@ -128,16 +148,12 @@ export function SiteFooter() {
 	return (
 		<Footer
 			agencyName={AGENCY.name}
+			logo={<AgencyLogo size={26} inverse />}
 			description={AGENCY.description}
 			columns={[
 				{
 					title: "Destinos",
-					links: [
-						{ label: "Colonia", href: "/salidas?region=Colonia" },
-						{ label: "Punta del Este", href: "/salidas?q=Punta%20del%20Este" },
-						{ label: "Rocha", href: "/salidas?region=Rocha" },
-						{ label: "Bodegas", href: "/salidas?tipo=vino" },
-					],
+					links: AGENCY.footerDestinations,
 				},
 				{
 					title: "Agencia",
@@ -145,6 +161,9 @@ export function SiteFooter() {
 						{ label: "Salidas", href: "/salidas" },
 						{ label: "Grupos y empresas", href: "/#grupos" },
 						{ label: "Mis viajes", href: "/mis-viajes" },
+						{ label: "Sobre nosotros", href: "/nosotros" },
+						{ label: "Contacto", href: "/contacto" },
+						{ label: "Privacidad", href: "/privacidad" },
 						{ label: "Créditos de fotos", href: "/creditos" },
 					],
 				},

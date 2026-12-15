@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowRight, Check } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import {
 	Eyebrow,
@@ -11,13 +11,21 @@ import {
 	Section,
 	SectionHeader,
 } from "#/components/page";
-import { Page, TourCardFor } from "#/components/site";
+import { Page, TourCardFor, useCatalog } from "#/components/site";
 import { Button } from "#/components/ui/button";
+import {
+	Accordion,
+	AccordionContent,
+	AccordionItem,
+	AccordionTrigger,
+} from "#/components/ui/accordion";
 import { Card } from "#/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "#/components/ui/toggle-group";
 import {
 	ButtonLink,
+	decimal,
 	formatDate,
+	formatNumber,
 	Icon,
 	plural,
 	ReviewCard,
@@ -26,8 +34,8 @@ import {
 	WhatsAppButton,
 } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
-import { HERO, PHOTOS } from "#/data/photos";
-import { SUGGEST, TOURS, TYPES } from "#/data/tours";
+import { PHOTOS } from "#/data/photos";
+import { suggestions, TYPES } from "#/lib/catalog";
 import {
 	facetCount,
 	nextDeparture,
@@ -37,94 +45,54 @@ import {
 	whenInfo,
 } from "#/lib/search";
 
-// Each tile links to a search and shows exactly how many results that search returns.
-const DESTINATIONS = (
-	[
-		{ name: "Colonia", photo: "colonia", search: { region: "Colonia" } },
-		{ name: "Punta del Este", photo: "punta", search: { q: "Punta del Este" } },
-		{ name: "Rocha", photo: "polonio", search: { region: "Rocha" } },
-		{ name: "Canelones", photo: "tannat", search: { region: "Canelones" } },
-		{ name: "El Norte", photo: "termas", search: { region: "Norte" } },
-	] as { name: string; photo: string; search: Record<string, string> }[]
-).map((d) => ({
-	...d,
-	count: results(toFilters(d.search)).length,
-	href: `/salidas?${new URLSearchParams(d.search)}`,
-}));
+const HOME = AGENCY.home;
+const RATING = HOME.rating && {
+	score: decimal(HOME.rating.score),
+	// "1.248 opiniones en Google": where they come from, when the agency says.
+	text: `${formatNumber(HOME.rating.count)} opiniones${HOME.rating.source ? ` en ${HOME.rating.source}` : ""}`,
+};
 
+// The rating leads the trust row; the rest is the agency's own copy.
 const TRUST = [
-	{ icon: "star", title: "4,9 de 5", text: "1.248 opiniones verificadas" },
-	{ icon: "users", title: "Hasta 14 personas", text: "Grupos chicos, siempre" },
-	{
-		icon: "shield",
-		title: "Reservá sin pagar",
-		text: "Confirmamos en menos de 24 h",
-	},
-	{
-		icon: "globe",
-		title: "Guías locales",
-		text: "En español, inglés y portugués",
-	},
-] as const;
-
-// The featured departure comes from the same data as the cards and the booking panel.
-const HERO_TOUR = TOURS.find((t) => t.id === "colonia") || TOURS[0];
-const HERO_DEP = nextDeparture(HERO_TOUR, { who: 2 });
-// "Cuándo" counts on the home page: every tour, for the default group of 2.
-const WHEN = whenInfo(toFilters({}));
-
-const STEPS = [
-	{
-		title: "Elegí tu salida",
-		text: "Mirá fechas, lugares disponibles y el precio final por persona. Sin letra chica.",
-	},
-	{
-		title: "Reservá sin pagar",
-		text: "Te guardamos el lugar y confirmamos en menos de 24 h. Pagás en pesos, dólares o en cuotas.",
-	},
-	{
-		title: "Viajá tranquilo",
-		text: "48 h antes te escribimos por WhatsApp con el punto de encuentro y el nombre de tu guía.",
-	},
+	...(RATING
+		? [
+				{
+					icon: "star" as const,
+					title: `${RATING.score} de 5`,
+					text: RATING.text,
+				},
+			]
+		: []),
+	...HOME.trust,
 ];
 
-const REVIEWS = [
-	{
-		quote:
-			"Colonia en grupo chico fue otra cosa. Nadie corriendo y el guía conocía a todo el pueblo.",
-		name: "Lucía Fernández",
-		origin: "Buenos Aires",
-		date: "Enero 2027",
-		tour: "Colonia y Carmelo",
-	},
-	{
-		quote:
-			"Fuimos por el Carnaval y volvimos por el Cabo. La organización, impecable.",
-		name: "Rafael Souza",
-		origin: "Porto Alegre",
-		date: "Marzo 2027",
-		tour: "Cabo Polonio sin apuro",
-	},
-	{
-		quote: "Hice la Ruta del Tannat con mis padres. Nos trataron como en casa.",
-		name: "Martina Pereira",
-		origin: "Montevideo",
-		date: "Abril 2027",
-		tour: "Ruta del Tannat",
-	},
-];
+const HERO = PHOTOS[HOME.heroPhoto][0];
 
 export default function HomePage() {
 	const navigate = useNavigate();
+	const { tours } = useCatalog();
+	// Each tile links to a search and shows exactly how many results that search returns.
+	const destinations = HOME.destinations.map((d) => ({
+		...d,
+		count: results(toFilters(d.search), tours).length,
+		href: `/salidas?${new URLSearchParams(d.search)}`,
+	}));
+	// The featured departure comes from the same data as the cards and the booking panel.
+	const heroTour = tours.find((t) => t.id === HOME.heroTour) || tours[0];
+	const heroDep = heroTour && nextDeparture(heroTour, { who: 2 });
+	// "Cuándo" counts on the home page: every tour, for the default group of 2.
+	const when = whenInfo(toFilters({}), tours);
 	const [types, setTypes] = useState<string[]>([]);
+	// Cards that come in from a filter change fade in; the first render doesn't animate.
+	const [filtered, setFiltered] = useState(false);
 	// "Próximas salidas" means soonest first: the same rules as /salidas sorted by next departure,
 	// so the chip counts match what the chips show.
 	const f = { ...toFilters({ orden: "date" }), types };
-	const list = results(f).slice(0, 6);
+	const list = results(f, tours).slice(0, 6);
 	const opts = TYPES.map((o) => ({
 		value: o.value,
 		label: o.label,
-		count: facetCount(f, "types", (t) => t.types.includes(o.value)),
+		count: facetCount(f, "types", (t) => t.types.includes(o.value), tours),
 	}));
 	return (
 		<Page current="">
@@ -135,26 +103,22 @@ export default function HomePage() {
 				>
 					<div className="flex flex-col gap-6">
 						<div className="flex flex-col gap-4">
-							<Eyebrow>Tours en grupos chicos · Uruguay</Eyebrow>
+							<Eyebrow>{HOME.eyebrow}</Eyebrow>
 							{/* Line height 1.04 (not the display 0.92) leaves room between the lines for the highlight. */}
 							<h1
 								id="hero-h"
 								className="font-display text-display-xl leading-[1.04]"
 							>
-								Uruguay,{" "}
+								{HOME.title.text}{" "}
 								{/* The highlight hugs the letters (cap height to just below the baseline) instead of
 								    the font's taller glyph box, and "sin apuro" never splits across lines. */}
 								<mark className="inline-block rounded-[0.14em] pt-[0.02em] pb-[0.06em] leading-[0.78] whitespace-nowrap">
-									sin apuro
+									{HOME.title.highlight}
 								</mark>
-								.
+								{HOME.title.end}
 							</h1>
 						</div>
-						<Lead>
-							Escapadas de uno a cinco días por Colonia, la costa de Rocha, las
-							bodegas y el norte. Guías de acá, grupos de hasta 14 personas y
-							reserva sin pagar por adelantado.
-						</Lead>
+						<Lead>{HOME.lead}</Lead>
 					</div>
 					{/* Phones: the photo goes under the search, so "Buscar" makes the first screen. */}
 					<div className="relative max-lg:order-last">
@@ -166,31 +130,32 @@ export default function HomePage() {
 							fetchPriority="high"
 							className="block aspect-4/3 w-full rounded-lg object-cover object-[70%_center] lg:aspect-5/4"
 						/>
-						<WfLink
-							href="/tours/colonia"
-							className="absolute right-4 bottom-4 left-4 flex flex-col gap-1 rounded-md bg-card p-4 text-foreground no-underline shadow-lift focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:right-auto md:bottom-6 md:left-6 md:max-w-70"
-						>
-							<Eyebrow>
-								Próxima salida · {formatDate(HERO_DEP?.date || "")}
-							</Eyebrow>
-							<strong className="font-display text-h3">
-								{HERO_TOUR.title}
-							</strong>
-							{HERO_DEP?.status === "few" ? (
-								<span className="text-small font-semibold text-brand-text">
-									Quedan {HERO_DEP.spotsLeft} lugares
-								</span>
-							) : HERO_DEP?.status === "guaranteed" ? (
-								<span className="text-small font-semibold text-lagoon">
-									Salida garantizada
-								</span>
-							) : null}
-						</WfLink>
+						{/* The featured tour, when the agency has one with dates (a new agency may have none yet). */}
+						{heroTour && heroDep ? (
+							<WfLink
+								href={`/tours/${heroTour.id}`}
+								className="absolute right-4 bottom-4 left-4 flex flex-col gap-1 rounded-md bg-card p-4 text-foreground no-underline shadow-lift focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:right-auto md:bottom-6 md:left-6 md:max-w-70"
+							>
+								<Eyebrow>Próxima salida · {formatDate(heroDep.date)}</Eyebrow>
+								<strong className="font-display text-h3">
+									{heroTour.title}
+								</strong>
+								{heroDep.status === "few" ? (
+									<span className="text-small font-semibold text-brand-text">
+										Quedan {heroDep.spotsLeft} lugares
+									</span>
+								) : heroDep.status === "guaranteed" ? (
+									<span className="text-small font-semibold text-lagoon">
+										Salida garantizada
+									</span>
+								) : null}
+							</WfLink>
+						) : null}
 					</div>
 					<SearchBar
 						className="lg:col-span-2"
-						suggestions={SUGGEST}
-						when={WHEN}
+						suggestions={suggestions(tours)}
+						when={when}
 						onSearch={(v) =>
 							navigate({
 								to: "/salidas",
@@ -230,44 +195,68 @@ export default function HomePage() {
 				<Section aria-labelledby="next-h">
 					<div className="mb-6 flex flex-wrap items-end justify-between gap-4 md:mb-8">
 						<div className="flex flex-col gap-2">
-							<Eyebrow>Temporada de verano</Eyebrow>
+							<Eyebrow>{HOME.season}</Eyebrow>
 							<H2 id="next-h">Próximas salidas</H2>
 						</div>
-						<ButtonLink href="/salidas" variant="outline">
+						{/* Carries the chosen types over, so "all" means all of what they're looking at. */}
+						<ButtonLink
+							href={
+								types.length ? `/salidas?tipo=${types.join(",")}` : "/salidas"
+							}
+							variant="outline"
+						>
 							Ver todas las salidas
 							<ArrowRight data-icon="inline-end" />
 						</ButtonLink>
 					</div>
+					{/* One row that scrolls to the screen's edges on phones. "Todas" is on when nothing is
+					    picked and clears the picks; the rest add up. Fill alone shows what's on, so chips keep
+					    their width and the row never shifts. */}
 					<ToggleGroup
 						variant="chip"
 						multiple
 						aria-label="Filtrar por tipo de experiencia"
-						value={types}
-						onValueChange={setTypes}
-						className="-m-1 mb-5 w-auto max-w-none overflow-x-auto p-1 [scrollbar-width:none]"
+						value={types.length ? types : ["all"]}
+						onValueChange={(v) => {
+							const next =
+								v.includes("all") && types.length
+									? []
+									: v.filter((x) => x !== "all");
+							setTypes(next);
+							setFiltered(true);
+						}}
+						className="-mx-(--gutter-page) mb-5 w-auto max-w-none scroll-px-(--gutter-page) overflow-x-auto px-(--gutter-page) py-1 [scrollbar-width:none] lg:mx-0 lg:px-0"
 					>
-						{opts.map((o) => (
-							<ToggleGroupItem
-								key={o.value}
-								value={o.value}
-								// Like the search sidebar: no results, no chip (unless it is on, so it can be removed).
-								disabled={!o.count && !types.includes(o.value)}
-								className="group/chip"
-							>
-								{types.includes(o.value) ? <Check strokeWidth={2.4} /> : null}
-								{o.label}
-								<span className="type-label text-muted-foreground group-data-pressed/chip:text-inherit">
-									{o.count}
-								</span>
-							</ToggleGroupItem>
-						))}
+						<ToggleGroupItem value="all">Todas</ToggleGroupItem>
+						{opts
+							// No tours, no chip (unless it's on, so it can be taken off).
+							.filter((o) => o.count || types.includes(o.value))
+							.map((o) => (
+								<ToggleGroupItem
+									key={o.value}
+									value={o.value}
+									aria-label={`${o.label}, ${plural(o.count, "tour", "tours")}`}
+									className="group/chip"
+								>
+									{o.label}
+									<span className="text-xs text-muted-foreground tabular-nums group-data-pressed/chip:text-background/70">
+										{o.count}
+									</span>
+								</ToggleGroupItem>
+							))}
 					</ToggleGroup>
 					<p className="sr-only" aria-live="polite">
 						{plural(list.length, "tour", "tours")}
 					</p>
 					<Grid>
 						{list.map((t) => (
-							<TourCardFor key={t.id} tour={t} />
+							<TourCardFor
+								key={t.id}
+								tour={t}
+								className={
+									filtered ? "motion-enter [--enter-duration:200ms]" : undefined
+								}
+							/>
 						))}
 					</Grid>
 				</Section>
@@ -275,7 +264,7 @@ export default function HomePage() {
 				<Section id="destinos" aria-labelledby="dest-h">
 					<SectionHeader id="dest-h" title="Destinos" />
 					<div className="-mx-(--gutter-page) flex snap-x snap-mandatory scroll-px-(--gutter-page) gap-4 overflow-x-auto px-(--gutter-page) [scrollbar-width:none] lg:mx-0 lg:grid lg:grid-cols-5 lg:gap-6 lg:overflow-visible lg:px-0">
-						{DESTINATIONS.map((d) => (
+						{destinations.map((d) => (
 							<WfLink
 								key={d.name}
 								href={d.href}
@@ -300,7 +289,7 @@ export default function HomePage() {
 				<Section aria-labelledby="how-h">
 					<SectionHeader id="how-h" title="Cómo funciona" />
 					<ol className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-						{STEPS.map((x, i) => (
+						{HOME.steps.map((x, i) => (
 							<li key={x.title}>
 								<Card className="h-full gap-3 px-6">
 									<span className="font-display text-h1" aria-hidden>
@@ -317,34 +306,49 @@ export default function HomePage() {
 				<Section aria-labelledby="rev-h">
 					<div className="mb-6 flex flex-col gap-2 md:mb-8">
 						<H2 id="rev-h">Lo que cuentan</H2>
-						<p className="flex items-baseline gap-2">
-							<b className="font-display text-h1">4,9</b>
-							<span className="text-muted-foreground">
-								de 5 · 1.248 opiniones verificadas
-							</span>
-						</p>
+						{RATING ? (
+							<p className="flex items-baseline gap-2">
+								<b className="font-display text-h1">{RATING.score}</b>
+								<span className="text-muted-foreground">
+									de 5 · {RATING.text}
+								</span>
+							</p>
+						) : null}
 					</div>
 					{/* Holds no links, so the rail itself takes focus for keyboard scrolling on phones. */}
 					<Rail label="Opiniones" focusable>
-						{REVIEWS.map((r) => (
+						{HOME.reviews.map((r) => (
 							<ReviewCard key={r.name} rating={5} {...r} />
 						))}
 					</Rail>
 				</Section>
 
+				<Section id="preguntas" aria-labelledby="faq-h">
+					<SectionHeader id="faq-h" title="Preguntas frecuentes" />
+					{/* Answers stay in the page while closed (hidden="until-found"), so they're in the HTML and
+					    the browser's find opens them. */}
+					<Accordion className="max-w-3xl">
+						{AGENCY.faq.map((q) => (
+							<AccordionItem key={q.title} value={q.title}>
+								<AccordionTrigger>{q.title}</AccordionTrigger>
+								<AccordionContent hiddenUntilFound>
+									{q.content}
+								</AccordionContent>
+							</AccordionItem>
+						))}
+					</Accordion>
+				</Section>
+
 				<Section id="grupos" aria-labelledby="grp-h">
 					<div className="grid items-center gap-8 rounded-lg bg-muted p-6 md:p-12 lg:grid-cols-[1fr_auto]">
 						<div className="flex flex-col gap-2">
-							<H2 id="grp-h">¿Viajan en grupo o con tu empresa?</H2>
-							<Lead>
-								Armamos salidas a medida para colegios, equipos de trabajo y
-								familias grandes, con fecha y recorrido a su gusto.
-							</Lead>
+							<H2 id="grp-h">{HOME.groups.title}</H2>
+							<Lead>{HOME.groups.lead}</Lead>
 						</div>
 						<div className="flex flex-col gap-3">
 							<WhatsAppButton
 								phone={AGENCY.whatsapp}
-								message="Hola, quiero cotizar un viaje para un grupo."
+								message={HOME.groups.message}
 							/>
 							<Button
 								variant="outline"

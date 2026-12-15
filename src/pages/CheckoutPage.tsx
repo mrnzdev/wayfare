@@ -6,8 +6,10 @@ import {
 	Lock,
 	TriangleAlert,
 } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
+import { toast } from "sonner";
 import { Aside, H1, H3, Split } from "#/components/page";
+import { AgencyLogo } from "#/components/site";
 import { Alert, AlertDescription, AlertTitle } from "#/components/ui/alert";
 import { Button } from "#/components/ui/button";
 import { Checkbox } from "#/components/ui/checkbox";
@@ -37,27 +39,21 @@ import {
 import { Spinner } from "#/components/ui/spinner";
 import {
 	CheckoutSteps,
-	type Departure,
 	formatDate,
 	formatMoney,
-	Logo,
 	OrderSummary,
-	PaymentOptions,
 	plural,
 	waHref,
 } from "#/components/wayfare";
 import { AGENCY, TERMS } from "#/data/agency";
 import { PHOTOS } from "#/data/photos";
-import type { TourDetail } from "#/data/tours";
+import { remember, TRIPS } from "#/lib/stored";
+import type { BookingView } from "#/server/bookings";
+import { submitBooking } from "#/server/bookings";
 
-export type CheckoutSearch = {
-	tour: string;
-	salida: string;
-	adultos: number;
-	menores: number;
-};
+/** /checkout?reserva=<id>: the held booking being filled in. */
+export type CheckoutSearch = { reserva: string };
 
-const INSTALLMENTS = [1, 3, 6];
 const DOCS = [
 	{ value: "ci", label: "Cédula uruguaya" },
 	{ value: "dni", label: "DNI argentino" },
@@ -167,21 +163,56 @@ function TermsDialog() {
 	);
 }
 
-export default function CheckoutPage({
-	detail,
-	departure: dep,
-	search,
-}: {
-	detail: TourDetail;
-	/** Checked by the route: it exists and has room for the group. */
-	departure: Departure;
-	search: CheckoutSearch;
-}) {
+/**
+ * How long the seats stay held, counted in the browser (the server's clock and time zone would make
+ * the first render disagree). Before it mounts, the agency's policy says it in general terms.
+ */
+function HoldNotice({ until }: { until: string | null }) {
+	const [now, setNow] = useState<number | null>(null);
+	useEffect(() => {
+		setNow(Date.now());
+		const t = setInterval(() => setNow(Date.now()), 15_000);
+		return () => clearInterval(t);
+	}, []);
+	const left =
+		now === null || !until
+			? null
+			: Math.ceil((new Date(until).getTime() - now) / 60_000);
+	if (left !== null && left <= 0)
+		return (
+			<Alert>
+				<Clock />
+				<AlertTitle>Se terminó el tiempo para guardar tus lugares</AlertTitle>
+				<AlertDescription>
+					Si siguen libres, igual podés enviar la reserva. Si no, te avisamos y
+					elegís otra fecha.
+				</AlertDescription>
+			</Alert>
+		);
+	return (
+		<Alert>
+			<Clock />
+			<AlertTitle aria-live="polite">
+				{left === null
+					? `Te guardamos los lugares por ${AGENCY.policy.holdMinutes} minutos`
+					: left === 1
+						? "Te guardamos los lugares 1 minuto más"
+						: `Te guardamos los lugares ${left} minutos más`}
+			</AlertTitle>
+			<AlertDescription>
+				Si no terminás antes, se liberan para otras personas.
+			</AlertDescription>
+		</Alert>
+	);
+}
+
+export default function CheckoutPage({ view }: { view: BookingView }) {
+	const { detail, departure: dep, booking } = view;
 	const navigate = useNavigate();
 	const id = useId();
 	const t = detail.tour;
-	const { adultos: adults, menores: children } = search;
-	const total = dep.price * adults + detail.childPrice * children;
+	const { adults, children, total } = booking;
+	const [gone, setGone] = useState(false);
 	const travellers = [
 		plural(adults, "adulto", "adultos"),
 		children ? plural(children, "menor", "menores") : "",
@@ -189,8 +220,6 @@ export default function CheckoutPage({
 		.filter(Boolean)
 		.join(", ");
 	const companions = adults + children - 1;
-	const [pay, setPay] = useState("card");
-	const [installments, setInstallments] = useState("6");
 	const [terms, setTerms] = useState(false);
 	const [errors, setErrors] = useState<{
 		name?: string;
@@ -199,46 +228,71 @@ export default function CheckoutPage({
 	}>({});
 	const [busy, setBusy] = useState(false);
 	const dates = `${formatDate(dep.date)}${dep.endDate ? ` – ${formatDate(dep.endDate)}` : ""}`;
-	const installmentItems = INSTALLMENTS.map((n) => ({
-		value: String(n),
-		label:
-			n === 1
-				? `1 pago de ${formatMoney(total)}`
-				: `${n} cuotas${n === 6 ? " sin recargo" : ""} de ${formatMoney(total / n)}`,
-	}));
 
-	function submit(e: React.FormEvent<HTMLFormElement>) {
+	async function submit(e: React.FormEvent<HTMLFormElement>) {
 		e.preventDefault();
 		if (busy) return;
-		const form = e.currentTarget;
-		const el = (n: string) => form.elements.namedItem(n) as HTMLInputElement;
+		const fd = new FormData(e.currentTarget);
+		const g = (k: string) => String(fd.get(k) ?? "").trim();
+		// The common slips are caught here first (same messages as the server, which checks again).
 		const next: typeof errors = {};
-		if (!el("name").value.trim()) next.name = "Escribí tu nombre y apellido.";
-		if (!/^\S+@\S+\.\S+$/.test(el("email").value))
+		if (!g("name")) next.name = "Escribí tu nombre y apellido.";
+		if (!/^\S+@\S+\.\S+$/.test(g("email")))
 			next.email = "Revisá el email: debe tener el formato nombre@dominio.com.";
 		if (!terms)
 			next.terms = "Necesitamos que aceptes las condiciones para reservar.";
-		setErrors(next);
-		const first = Object.keys(next)[0];
-		if (first) {
-			if (first === "terms") document.getElementById(`${id}-terms`)?.focus();
-			else el(first).focus();
+		if (showErrors(next)) return;
+		setBusy(true);
+		const form = {
+			name: g("name"),
+			email: g("email"),
+			phone: g("tel"),
+			docType: g("doctype"),
+			doc: g("doc"),
+			companions: Array.from({ length: companions }, (_, i) => ({
+				name: g(`name${i + 2}`),
+				docType: g(`doctype${i + 2}`),
+				doc: g(`doc${i + 2}`),
+			})),
+			terms,
+		};
+		const r = await submitBooking({ data: { id: booking.id, form } }).catch(
+			(err: Error) => {
+				toast.error(
+					err.message || "No pudimos enviar la reserva. Probá de nuevo.",
+				);
+				return null;
+			},
+		);
+		setBusy(false);
+		if (!r) return;
+		if (r.ok) {
+			// Sent: it's theirs now, so "Mis viajes" on this device lists it (even if they never come back
+			// from Mercado Pago).
+			remember(TRIPS, booking.id);
+			// To Mercado Pago (or, in local dev, the simulated checkout); it brings them back to the booking.
+			window.location.assign(r.payUrl);
 			return;
 		}
-		setBusy(true);
-		// ponytail: no backend yet — the booking code is generated here; the API will return the real one.
-		const code = `WF-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-		navigate({
-			to: "/confirmacion",
-			search: {
-				...search,
-				codigo: code,
-				nombre: el("name").value.trim().split(/\s+/)[0],
-				email: el("email").value.trim(),
-				pago: pay,
-				cuotas: pay === "card" ? Number(installments) : undefined,
-			},
-		});
+		if ("errors" in r) showErrors(r.errors);
+		else setGone(true);
+	}
+
+	// Editing a field takes its error away; it's checked again on the next submit.
+	const clearError = (k: keyof typeof errors) =>
+		errors[k] && setErrors(({ [k]: _, ...rest }) => rest);
+
+	// Shows field errors and moves focus to the first one; true when there were any.
+	function showErrors(next: typeof errors) {
+		setErrors(next);
+		const first = Object.keys(next)[0];
+		if (!first) return false;
+		const el =
+			first === "terms"
+				? document.getElementById(`${id}-terms`)
+				: document.querySelector<HTMLElement>(`[name="${first}"]`);
+		el?.focus();
+		return true;
 	}
 
 	const summary = (
@@ -266,7 +320,7 @@ export default function CheckoutPage({
 					: []),
 			]}
 			total={total}
-			note="Cancelás sin costo hasta 15 días antes."
+			note={`Cancelás sin costo hasta ${AGENCY.policy.freeUntilDays} días antes.`}
 		/>
 	);
 
@@ -274,7 +328,7 @@ export default function CheckoutPage({
 		<>
 			<header className="border-b bg-background">
 				<div className="container-page flex h-header items-center gap-6">
-					<Logo size={24} name={AGENCY.name} />
+					<AgencyLogo size={24} />
 					<span className="type-label ml-auto inline-flex items-center gap-2 text-muted-foreground">
 						<Lock className="size-4" aria-hidden />
 						Pago seguro
@@ -291,6 +345,7 @@ export default function CheckoutPage({
 							navigate({
 								to: "/tours/$slug",
 								params: { slug: t.id },
+								search: { personas: adults + children, salida: dep.id },
 								hash: "reservar",
 							})
 						}
@@ -298,7 +353,7 @@ export default function CheckoutPage({
 					<H1 className="mt-8">Completá tus datos</H1>
 					<Split className="mt-8">
 						{/* Phones and tablets: one line with the trip and total, so the form starts in the first screen. */}
-						<details className="group -mt-4 rounded-lg bg-card shadow-[inset_0_0_0_1px_var(--line)] lg:hidden">
+						<details className="group motion-collapse -mt-4 rounded-lg bg-card shadow-[inset_0_0_0_1px_var(--line)] lg:hidden">
 							<summary className="flex cursor-pointer list-none items-center gap-3 rounded-lg px-4 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
 								<span className="flex min-w-0 flex-1 flex-col">
 									<span className="truncate font-semibold">{t.title}</span>
@@ -310,24 +365,39 @@ export default function CheckoutPage({
 									{formatMoney(total)}
 								</span>
 								<ChevronDown
-									className="size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+									className="size-5 shrink-0 text-muted-foreground transition-transform duration-200 ease-wf group-open:rotate-180"
 									aria-hidden
 								/>
 							</summary>
 							<div className="p-1 pt-0">{summary}</div>
 						</details>
+						{/* POST (like every form with personal data): tapped before the page is interactive,
+						    the browser sends the form itself, and POST keeps it out of the URL. */}
 						<form
+							method="post"
 							className="flex min-w-0 flex-col gap-12"
 							noValidate
 							onSubmit={submit}
 						>
-							<Alert>
-								<Clock />
-								<AlertTitle>Te guardamos los lugares por 30 minutos</AlertTitle>
-								<AlertDescription>
-									Si no terminás antes, se liberan para otras personas.
-								</AlertDescription>
-							</Alert>
+							{gone ? (
+								<Alert variant="destructive" role="alert">
+									<TriangleAlert />
+									<AlertTitle>Esos lugares ya no están libres</AlertTitle>
+									<AlertDescription>
+										Se terminó el tiempo para guardarlos y alguien más los
+										reservó.{" "}
+										<a
+											className="font-semibold underline underline-offset-3"
+											href={`/tours/${t.id}?personas=${adults + children}#reservar`}
+										>
+											Elegí otra fecha
+										</a>
+										.
+									</AlertDescription>
+								</Alert>
+							) : (
+								<HoldNotice until={booking.holdUntil} />
+							)}
 							<section aria-labelledby="v1-h" className="flex flex-col gap-6">
 								<H3 id="v1-h">Viajero principal</H3>
 								<FieldGroup className="grid grid-cols-1 gap-6 md:grid-cols-2">
@@ -336,6 +406,7 @@ export default function CheckoutPage({
 										name="name"
 										autoComplete="name"
 										error={errors.name}
+										onChange={() => clearError("name")}
 										className="md:col-span-2"
 									/>
 									<TextField
@@ -344,6 +415,7 @@ export default function CheckoutPage({
 										type="email"
 										autoComplete="email"
 										error={errors.email}
+										onChange={() => clearError("email")}
 										hint="Te mandamos ahí la reserva."
 									/>
 									<TextField
@@ -378,52 +450,24 @@ export default function CheckoutPage({
 									</FieldGroup>
 								</section>
 							))}
-							<section aria-labelledby="pay-h" className="flex flex-col gap-6">
+							<section aria-labelledby="pay-h" className="flex flex-col gap-3">
 								<H3 id="pay-h">Pago</H3>
-								<PaymentOptions
-									value={pay}
-									onChange={setPay}
-									details={{
-										card: (
-											<Field>
-												<FieldLabel id={`${id}-cuotas`}>Cuotas</FieldLabel>
-												<Select
-													items={installmentItems}
-													value={installments}
-													onValueChange={(v) =>
-														v && setInstallments(v as string)
-													}
-												>
-													<SelectTrigger
-														aria-labelledby={`${id}-cuotas`}
-														className="w-full"
-													>
-														<SelectValue />
-													</SelectTrigger>
-													<SelectContent>
-														{installmentItems.map((x) => (
-															<SelectItem key={x.value} value={x.value}>
-																{x.label}
-															</SelectItem>
-														))}
-													</SelectContent>
-												</Select>
-											</Field>
-										),
-										transfer: (
-											<p className="text-small text-muted-foreground">
-												Te mandamos los datos de la cuenta por email.
-											</p>
-										),
-									}}
-								/>
+								<p className="text-muted-foreground">
+									Pagás {formatMoney(total)} en Mercado Pago: tarjeta hasta{" "}
+									{detail.installments} cuotas sin recargo, saldo de Mercado
+									Pago o efectivo en Abitab y Redpagos. La reserva queda
+									confirmada cuando se acredita el pago.
+								</p>
 							</section>
 							<div className="flex flex-col gap-4">
 								<Field orientation="horizontal" data-invalid={!!errors.terms}>
 									<Checkbox
 										id={`${id}-terms`}
 										checked={terms}
-										onCheckedChange={(v) => setTerms(v === true)}
+										onCheckedChange={(v) => {
+											setTerms(v === true);
+											clearError("terms");
+										}}
 										aria-invalid={!!errors.terms || undefined}
 										aria-describedby={
 											errors.terms ? `${id}-terms-e` : undefined
@@ -460,11 +504,11 @@ export default function CheckoutPage({
 									aria-disabled={busy || undefined}
 								>
 									{busy ? <Spinner data-icon="inline-start" /> : null}
-									Enviar reserva
+									Ir a pagar {formatMoney(total)}
 									{busy ? null : <ArrowRight data-icon="inline-end" />}
 								</Button>
 								<p className="text-center text-small text-muted-foreground">
-									No se cobra nada hasta que confirmemos la salida.{" "}
+									Te llevamos a Mercado Pago para pagar.{" "}
 									<a
 										className="rounded-sm font-semibold text-foreground underline decoration-line-strong underline-offset-3"
 										href={waHref(

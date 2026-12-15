@@ -74,7 +74,10 @@
   --shadow-raised: 0 1px 0 rgba(22,19,15,0.06), 0 8px 24px -12px rgba(22,19,15,0.22);
   --shadow-lift: 0 2px 0 rgba(22,19,15,0.05), 0 24px 48px -20px rgba(22,19,15,0.35);
 
-  --ease-wf: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Strong ease-out: moves at once, settles softly (UI entering, responding). */
+  --ease-wf: cubic-bezier(0.23, 1, 0.32, 1);
+  /* Sheets sliding in from an edge (iOS-like). */
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @theme inline {

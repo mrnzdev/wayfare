@@ -1,13 +1,15 @@
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import {
 	ArrowRight,
 	ExternalLink,
 	Heart,
 	MapPin,
 	Share2,
+	Star,
 	TriangleAlert,
 } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import {
 	Aside,
 	Eyebrow,
@@ -21,7 +23,7 @@ import {
 	Split,
 	Stack,
 } from "#/components/page";
-import { badge, Page, TourCardFor } from "#/components/site";
+import { badge, Page, TourCardFor, useCatalog } from "#/components/site";
 import {
 	Accordion,
 	AccordionContent,
@@ -56,14 +58,21 @@ import {
 	Icon,
 	Includes,
 	Itinerary,
+	mapsHref,
+	type Reservation,
 	ReviewCard,
+	RouteArt,
 	RouteMap,
 	StickyBookingBar,
+	TONE,
 	WfLink,
 } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
-import { related, type TourDetail } from "#/data/tours";
+import { related, type TourDetail } from "#/lib/catalog";
 import { nextDeparture } from "#/lib/search";
+import { forget, remember, SAVED, useStored } from "#/lib/stored";
+import { cn } from "#/lib/utils";
+import { holdSeats, joinWaitlist } from "#/server/bookings";
 
 // Waitlist months: the tour's own season (from its first date, three months on), never a fixed list.
 const monthName = new Intl.DateTimeFormat("es-UY", { month: "long" });
@@ -81,8 +90,9 @@ function waitlistMonths(first?: string) {
 	return [...months, { value: "any", label: "Cualquier mes" }];
 }
 
-// Why checkout sent them back here (an old or edited link).
+// Why the seats couldn't be held (the date closed, it's full for the group, the group is too big).
 export const AVISOS = ["fecha", "lugar", "grupo"] as const;
+const AVISO_FOR = { gone: "fecha", full: "lugar", group: "grupo" } as const;
 export type TourSearch = {
 	salida?: string;
 	personas?: number;
@@ -97,12 +107,49 @@ export default function TourPage({
 	search?: TourSearch;
 }) {
 	const navigate = useNavigate();
+	const router = useRouter();
+	// Reservar holds the seats first; checkout then fills in that held booking.
+	async function reserve(r: Reservation) {
+		const held = await holdSeats({
+			data: {
+				departureId: r.departure.id,
+				adults: r.adults,
+				children: r.children,
+			},
+		}).catch((e: Error) => {
+			toast.error(
+				e.message || "No pudimos guardar los lugares. Probá de nuevo.",
+			);
+			return null;
+		});
+		if (!held) return;
+		if (held.ok) {
+			await navigate({ to: "/checkout", search: { reserva: held.id } });
+			return;
+		}
+		// Not held: say why above the dates, and reload them (someone may have just taken the seats).
+		await navigate({
+			to: "/tours/$slug",
+			params: { slug: t.id },
+			search: {
+				personas: r.adults + r.children,
+				salida: r.departure.id,
+				aviso: AVISO_FOR[held.reason],
+			},
+			hash: "reservar",
+			replace: true,
+		});
+		await router.invalidate();
+	}
 	const t = detail.tour;
 	const soldOut = detail.departures.every((d) => d.status === "soldout");
 	const [act, setAct] = useState(1);
-	const [saved, setSaved] = useState(false);
+	const saved = !!useStored(SAVED)?.includes(t.id);
 	const firstDay = detail.itinerary.findIndex((d) => d.stop === act);
-	const more = related(t);
+	const more = related(t, useCatalog().tours);
+	const hasPhotos = detail.photos.length > 0;
+	// A rating only shows once someone has rated the tour.
+	const hasReviews = t.reviews > 0 && detail.reviews.length > 0;
 	// The date to lead with: the one picked in the search, else the next with room for the group.
 	const lead =
 		detail.departures.find(
@@ -116,7 +163,15 @@ export default function TourPage({
 	const share = () => {
 		const data = { title: t.title, url: window.location.href };
 		if (navigator.share) navigator.share(data).catch(() => {});
-		else navigator.clipboard?.writeText(data.url);
+		// No share sheet (most desktops): copy the link, and say so.
+		else
+			(navigator.clipboard
+				? navigator.clipboard.writeText(data.url)
+				: Promise.reject()
+			).then(
+				() => toast("Enlace copiado"),
+				() => toast("Copiá el enlace de la barra de direcciones"),
+			);
 	};
 	const inlineLink =
 		"inline-flex items-center gap-1 rounded-sm text-small font-semibold text-foreground underline decoration-line-strong underline-offset-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
@@ -149,10 +204,29 @@ export default function TourPage({
 				})}
 				{iconAction(
 					"Guardar en favoritos",
-					<Heart className={saved ? "size-5 fill-current" : "size-5"} />,
+					// Saving pops the heart (a fresh element, so @starting-style runs); removing just empties it.
+					saved ? (
+						<Heart
+							key="on"
+							className="motion-enter size-5 fill-current [--enter-duration:200ms] [--enter-opacity:1] [--enter-scale:0.8]"
+						/>
+					) : (
+						<Heart key="off" className="size-5" />
+					),
 					{
 						"aria-pressed": saved,
-						onClick: () => setSaved(!saved),
+						onClick: () => {
+							if (saved) forget(SAVED, t.id);
+							else {
+								remember(SAVED, t.id);
+								toast("Guardado en Mis viajes", {
+									action: {
+										label: "Ver",
+										onClick: () => navigate({ to: "/mis-viajes" }),
+									},
+								});
+							}
+						},
 						className: cls,
 					},
 				)}
@@ -191,35 +265,48 @@ export default function TourPage({
 						</BreadcrumbItem>
 					</BreadcrumbList>
 				</Breadcrumb>
-				<Gallery
-					title={t.title}
-					actions={actions(true)}
-					photos={detail.photos.map((p) => ({
-						src: p.src,
-						thumb: p.thumb,
-						alt: p.alt,
-						credit: (
-							<>
-								Foto:{" "}
-								<a
-									href={p.credit.page}
-									target="_blank"
-									rel="noopener noreferrer"
-								>
-									{p.credit.artist}
-								</a>{" "}
-								·{" "}
-								<a
-									href={p.credit.licenseUrl}
-									target="_blank"
-									rel="noopener noreferrer"
-								>
-									{p.credit.license}
-								</a>
-							</>
-						),
-					}))}
-				/>
+				{/* A tour without photos yet (new in the admin) shows its route art, not an empty mosaic. */}
+				{hasPhotos ? (
+					<Gallery
+						title={t.title}
+						actions={actions(true)}
+						photos={detail.photos.map((p) => ({
+							src: p.src,
+							thumb: p.thumb,
+							alt: p.alt,
+							credit: (
+								<>
+									Foto:{" "}
+									<a
+										href={p.credit.page}
+										target="_blank"
+										rel="noopener noreferrer"
+									>
+										{p.credit.artist}
+									</a>{" "}
+									·{" "}
+									<a
+										href={p.credit.licenseUrl}
+										target="_blank"
+										rel="noopener noreferrer"
+									>
+										{p.credit.license}
+									</a>
+								</>
+							),
+						}))}
+					/>
+				) : (
+					<div
+						aria-hidden
+						className={cn(
+							"h-40 overflow-hidden rounded-lg md:h-56",
+							TONE[t.tone],
+						)}
+					>
+						<RouteArt title={t.title} />
+					</div>
+				)}
 				<div className="mt-8 flex flex-wrap items-end justify-between gap-4">
 					<div className="flex min-w-0 flex-1 flex-col gap-2">
 						<Eyebrow>{t.place}</Eyebrow>
@@ -230,11 +317,22 @@ export default function TourPage({
 							) : (
 								badge(t.badge)
 							)}
-							<a className={`${inlineLink} ml-2`} href="#opiniones">
-								★ {t.rating.replace(".", ",")} · {t.reviews} opiniones
-							</a>
+							{hasReviews ? (
+								<a className={`${inlineLink} ml-2`} href="#opiniones">
+									<Star
+										className="size-4 fill-current stroke-none"
+										aria-hidden
+									/>
+									{t.rating.replace(".", ",")} · {t.reviews} opiniones
+								</a>
+							) : null}
 							{/* Wider screens: on the badge line. Phones: over the photo (see Gallery). */}
-							<div className="-my-2 ml-auto flex max-md:hidden">
+							<div
+								className={cn(
+									"-my-2 ml-auto flex",
+									hasPhotos && "max-md:hidden",
+								)}
+							>
 								{actions(false)}
 							</div>
 						</div>
@@ -312,7 +410,7 @@ export default function TourPage({
 									</p>
 									<a
 										className={`${inlineLink} mt-3`}
-										href="https://maps.google.com/?q=Terminal+Tres+Cruces+Montevideo"
+										href={mapsHref(detail.meeting.map)}
 										target="_blank"
 										rel="noopener noreferrer"
 									>
@@ -328,41 +426,45 @@ export default function TourPage({
 								{detail.faq.map((q) => (
 									<AccordionItem key={q.title} value={q.title}>
 										<AccordionTrigger>{q.title}</AccordionTrigger>
-										<AccordionContent>{q.content}</AccordionContent>
+										<AccordionContent hiddenUntilFound>
+											{q.content}
+										</AccordionContent>
 									</AccordionItem>
 								))}
 							</Accordion>
 						</section>
-						<section
-							id="opiniones"
-							aria-labelledby="op-h"
-							className="flex scroll-mt-6 flex-col gap-6"
-						>
-							<div className="flex flex-col gap-2">
-								<H3 id="op-h">Opiniones</H3>
-								<p className="flex items-baseline gap-2">
-									<b className="font-display text-h1">
-										{t.rating.replace(".", ",")}
-									</b>
-									<span className="text-muted-foreground">
-										de 5 · {t.reviews} opiniones
-									</span>
-								</p>
-							</div>
-							<Grid two>
-								{detail.reviews.map((r) => (
-									<ReviewCard key={r.name} {...r} />
-								))}
-							</Grid>
-							{/* Say what is shown, so "128 opiniones" doesn't read as a missing list.
+						{hasReviews ? (
+							<section
+								id="opiniones"
+								aria-labelledby="op-h"
+								className="flex scroll-mt-6 flex-col gap-6"
+							>
+								<div className="flex flex-col gap-2">
+									<H3 id="op-h">Opiniones</H3>
+									<p className="flex items-baseline gap-2">
+										<b className="font-display text-h1">
+											{t.rating.replace(".", ",")}
+										</b>
+										<span className="text-muted-foreground">
+											de 5 · {t.reviews} opiniones
+										</span>
+									</p>
+								</div>
+								<Grid two>
+									{detail.reviews.map((r) => (
+										<ReviewCard key={r.name} {...r} />
+									))}
+								</Grid>
+								{/* Say what is shown, so "128 opiniones" doesn't read as a missing list.
 							    ponytail: add "Ver más opiniones" (paged) once the reviews API exists. */}
-							{t.reviews > detail.reviews.length ? (
-								<p className="text-small text-muted-foreground">
-									Destacamos {detail.reviews.length} de las {t.reviews}{" "}
-									opiniones de viajeros de este tour.
-								</p>
-							) : null}
-						</section>
+								{t.reviews > detail.reviews.length ? (
+									<p className="text-small text-muted-foreground">
+										Destacamos {detail.reviews.length} de las {t.reviews}{" "}
+										opiniones de viajeros de este tour.
+									</p>
+								) : null}
+							</section>
+						) : null}
 					</Stack>
 					<Aside id="reservar" aria-label="Reserva" className="scroll-mt-6">
 						{search?.aviso ? (
@@ -386,6 +488,7 @@ export default function TourPage({
 							tourName={t.title}
 							priceFrom={t.price}
 							installments={detail.installments}
+							assurance={`Pagás al reservar con Mercado Pago, hasta ${AGENCY.policy.installments} cuotas sin recargo.`}
 							childPrice={detail.childPrice}
 							whatsapp={AGENCY.whatsapp}
 							departures={detail.departures}
@@ -394,18 +497,8 @@ export default function TourPage({
 							waitingCount={detail.waitingCount}
 							alternativesHref="#parecidas"
 							months={waitlistMonths(detail.departures[0]?.date)}
-							onJoin={() => new Promise((r) => setTimeout(r, 600))}
-							onReserve={(r) =>
-								navigate({
-									to: "/checkout",
-									search: {
-										tour: t.id,
-										salida: r.departure.id,
-										adultos: r.adults,
-										menores: r.children,
-									},
-								})
-							}
+							onJoin={(d) => joinWaitlist({ data: { ...d, tourId: t.id } })}
+							onReserve={reserve}
 						/>
 					</Aside>
 				</Split>

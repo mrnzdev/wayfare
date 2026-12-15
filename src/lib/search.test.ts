@@ -7,17 +7,30 @@ import {
 	formatRange,
 	normalize,
 } from "../components/wayfare/lib.ts";
-import { departuresOf, TOURS } from "../data/tours.ts";
+import { SAMPLE_TOURS as TOURS } from "../data/sample.ts";
+import type { Tour } from "./catalog.ts";
 import {
-	departureDays,
-	facetCount,
+	departureDays as departureDaysIn,
+	type Filters,
+	facetCount as facetCountIn,
 	nextDeparture,
-	results,
+	results as resultsIn,
 	toFilters,
 	toSearch,
 	validateSalidasSearch,
-	whenCount,
+	type When,
+	whenCount as whenCountIn,
 } from "./search.ts";
+
+// The search runs on whatever catalog it's given: here, the sample one.
+const results = (f: Filters) => resultsIn(f, TOURS);
+const facetCount = (
+	f: Filters,
+	skip: Parameters<typeof facetCountIn>[1],
+	test: (t: Tour) => boolean,
+) => facetCountIn(f, skip, test, TOURS);
+const whenCount = (f: Filters, w: When) => whenCountIn(f, w, TOURS);
+const departureDays = (f: Filters) => departureDaysIn(f, TOURS);
 
 const base = toFilters({});
 
@@ -40,9 +53,18 @@ test("search ignores accents and case", () => {
 	);
 });
 
-test("people filter respects spots left", () => {
-	assert.ok(results({ ...base, who: 3 }).every((t) => t.spots >= 3));
-	assert.ok(!results({ ...base, who: 3 }).some((t) => t.id === "punta"));
+test("people filter: a tour shows when some date still fits the group", () => {
+	const fits = (t: Tour, who: number) =>
+		t.departures.some(
+			(d) => d.status !== "soldout" && (d.spotsLeft ?? t.groupSize) >= who,
+		);
+	for (const who of [1, 3, 12, 16])
+		for (const t of TOURS)
+			assert.equal(
+				results({ ...base, who }).includes(t),
+				fits(t, who) && t.groupSize >= who,
+				`${t.id} for ${who}`,
+			);
 });
 
 test("facet counts ignore their own filter but keep the others", () => {
@@ -67,7 +89,7 @@ test("URL round-trip drops defaults and invalid values", () => {
 	const s = validateSalidasSearch({
 		tipo: "playa,vino",
 		personas: "4",
-		precio: 9999,
+		precio: -5,
 		orden: "nope",
 		vista: "mapa",
 		duracion: "4+",
@@ -82,8 +104,8 @@ test("URL round-trip drops defaults and invalid values", () => {
 });
 
 test("Uruguayan formats", () => {
-	assert.equal(formatMoney(1450), "U$S 1.450");
-	assert.equal(formatMoney(58000, "UYU"), "$ 58.000");
+	assert.equal(formatMoney(58000), "$ 58.000");
+	assert.equal(formatMoney(1450, "USD"), "U$S 1.450");
 	assert.equal(formatDate("2027-01-15"), "vie 15 ene");
 	assert.equal(normalize("José"), "jose");
 	assert.equal(formatRange("2027-01-02", "2027-01-06"), "2 – 6 ene");
@@ -109,7 +131,7 @@ test("month filter uses real departures", () => {
 	const r = results({ ...base, month: "2027-02" });
 	assert.ok(r.length > 0);
 	assert.ok(
-		r.every((t) => departuresOf(t).some((d) => d.date.startsWith("2027-02"))),
+		r.every((t) => t.departures.some((d) => d.date.startsWith("2027-02"))),
 	);
 });
 

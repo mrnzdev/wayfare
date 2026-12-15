@@ -2,7 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { List, Map as MapIcon, Search, SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { H1, useStickySide } from "#/components/page";
-import { Page, TourCardFor } from "#/components/site";
+import { Page, TourCardFor, useCatalog } from "#/components/site";
 import { Button } from "#/components/ui/button";
 import {
 	Empty,
@@ -41,14 +41,12 @@ import {
 	WhatsAppButton,
 } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
-import { getTour, REGIONS, SUGGEST, TOURS, TYPES } from "#/data/tours";
+import { priceRange, regionsOf, suggestions, TYPES } from "#/lib/catalog";
 import {
 	type Duration,
 	durOk,
 	type Filters,
 	facetCount,
-	MAX_PRICE,
-	MIN_PRICE,
 	results,
 	type SalidasSearch,
 	type Sort,
@@ -60,6 +58,8 @@ import { cn } from "#/lib/utils";
 
 // Enough that a regional catalog shows whole; "Mostrar más" only once it really grows.
 const PAGE = 24;
+/** The search with nothing chosen: what the catalog has to show at all. */
+const BASE = toFilters({});
 const DURATIONS: { value: Duration; label: string }[] = [
 	{ value: "", label: "Todas" },
 	{ value: "1", label: "1 día" },
@@ -158,6 +158,10 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 	const navigate = useNavigate({ from: "/salidas" });
 	const [sideRef, sideTop] = useStickySide();
 	const f = toFilters(search);
+	const { tours } = useCatalog();
+	// The price slider spans this agency's catalog; at its top it means "any price".
+	const prices = priceRange(tours);
+	const anyPrice = Number.POSITIVE_INFINITY;
 	const [shown, setShown] = useState(PAGE);
 	const [sheetOpen, setSheetOpen] = useState(false);
 	const [barKey, setBarKey] = useState(0);
@@ -187,7 +191,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 		}
 	});
 
-	const res = results(f);
+	const res = results(f, tours);
 	const visible = res.slice(0, shown);
 
 	// Everything that narrows results, as removable chips (search terms included, so nothing is hidden).
@@ -237,11 +241,11 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 			label: v,
 			patch: { regions: f.regions.filter((x) => x !== v) },
 		});
-	if (f.price < MAX_PRICE)
+	if (f.price < prices.max)
 		chips.push({
 			key: "p",
 			label: `Hasta ${formatMoney(f.price)}`,
-			patch: { price: MAX_PRICE },
+			patch: { price: anyPrice },
 		});
 	if (f.guaranteed)
 		chips.push({
@@ -266,7 +270,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 				types: [],
 				dur: "",
 				regions: [],
-				price: MAX_PRICE,
+				price: anyPrice,
 				avail: true,
 				guaranteed: false,
 				area: null,
@@ -280,13 +284,13 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 			types: [],
 			dur: "",
 			regions: [],
-			price: MAX_PRICE,
+			price: anyPrice,
 			avail: true,
 			guaranteed: false,
 		});
 
 	const priceText = (v: number) =>
-		v >= MAX_PRICE ? "Cualquier precio" : `Hasta ${formatMoney(v)}`;
+		v >= prices.max ? "Cualquier precio" : `Hasta ${formatMoney(v)}`;
 	const panel = (
 		<>
 			<FilterGroup title="Disponibilidad">
@@ -302,7 +306,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 					checked={f.guaranteed}
 					disabled={
 						!f.guaranteed &&
-						!facetCount(f, "guaranteed", (t) => t.badge === "guaranteed")
+						!facetCount(f, "guaranteed", (t) => t.badge === "guaranteed", tours)
 					}
 					onChange={(v) => set({ guaranteed: v })}
 				/>
@@ -313,9 +317,25 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 					multiple
 					value={f.types}
 					onChange={(types) => set({ types })}
-					options={TYPES.map((o) => ({
+					// Types with nothing to show even unfiltered are left out (as on the home page); ones that
+					// other filters empty stay, greyed, so the chips don't move while filters are combined.
+					options={TYPES.filter(
+						(o) =>
+							f.types.includes(o.value) ||
+							facetCount(
+								BASE,
+								"types",
+								(t) => t.types.includes(o.value),
+								tours,
+							),
+					).map((o) => ({
 						...o,
-						count: facetCount(f, "types", (t) => t.types.includes(o.value)),
+						count: facetCount(
+							f,
+							"types",
+							(t) => t.types.includes(o.value),
+							tours,
+						),
 					}))}
 				/>
 			</FilterGroup>
@@ -325,19 +345,27 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 					label="Duración"
 					value={f.dur ? [f.dur] : []}
 					onChange={(v) => set({ dur: (v[0] || "") as Duration })}
-					options={DURATIONS.filter((o) => o.value).map((o) => ({
+					options={DURATIONS.filter(
+						(o) =>
+							o.value &&
+							(f.dur === o.value ||
+								facetCount(BASE, "dur", (t) => durOk(t, o.value), tours)),
+					).map((o) => ({
 						...o,
-						count: facetCount(f, "dur", (t) => durOk(t, o.value)),
+						count: facetCount(f, "dur", (t) => durOk(t, o.value), tours),
 					}))}
 				/>
 			</FilterGroup>
 			<FilterGroup title="Precio por persona" summary={priceText(f.price)}>
 				<Slider
-					min={MIN_PRICE}
-					max={MAX_PRICE}
-					step={10}
-					value={[f.price]}
-					onValueChange={(v) => set({ price: (v as number[])[0] })}
+					min={prices.min}
+					max={prices.max}
+					step={100}
+					value={[Math.min(f.price, prices.max)]}
+					onValueChange={(v) => {
+						const p = (v as number[])[0];
+						set({ price: p >= prices.max ? anyPrice : p });
+					}}
 					aria-label="Precio máximo por persona"
 					getAriaValueText={(_, v) => priceText(v)}
 				/>
@@ -348,10 +376,10 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 					multiple
 					value={f.regions}
 					onChange={(regions) => set({ regions })}
-					options={REGIONS.map((r) => ({
+					options={regionsOf(tours).map((r) => ({
 						value: r,
 						label: r,
-						count: facetCount(f, "regions", (t) => t.region === r),
+						count: facetCount(f, "regions", (t) => t.region === r, tours),
 					}))}
 				/>
 			</FilterGroup>
@@ -373,7 +401,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 					]
 				: []),
 		]
-			.map((c) => ({ c, n: results({ ...f, ...c.patch }).length }))
+			.map((c) => ({ c, n: results({ ...f, ...c.patch }, tours).length }))
 			.filter((x) => x.n > 0)
 			.sort((a, b) => b.n - a.n)
 			.slice(0, 2);
@@ -448,15 +476,25 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 	const resultsFor = (body: ReactNode) => (res.length ? body : emptyState());
 
 	return (
-		<Page current="salidas">
-			<div className="container-page">
-				{/* Map view on desktop: the map is the page, so the title steps aside and the map starts higher. */}
-				<div className={cn("flex flex-col gap-6 pt-12", isMap && "lg:pt-6")}>
-					<H1 className={cn(isMap && "lg:sr-only")}>Salidas</H1>
+		<Page current="salidas" mainClass={cn(isMap && "max-lg:pb-0")}>
+			{/* Map view: the map is the page, so the title steps aside. Below desktop the page is exactly
+			    one screen (search, toolbar, then the map to the bottom edge): no page scroll to fight the map's
+			    pan, and the list is one tap away on "Ver lista". */}
+			<div
+				className={cn(
+					"container-page",
+					isMap &&
+						"max-lg:flex max-lg:min-h-[calc(100dvh-var(--spacing-header))] max-lg:flex-col",
+				)}
+			>
+				<div
+					className={cn("flex flex-col gap-6 pt-12", isMap && "pt-4 lg:pt-6")}
+				>
+					<H1 className={cn(isMap && "sr-only")}>Salidas</H1>
 					<SearchBar
 						key={barKey}
 						collapsible
-						suggestions={SUGGEST}
+						suggestions={suggestions(tours)}
 						values={{
 							where: f.q,
 							month: f.month,
@@ -464,7 +502,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 							to: f.to,
 							who: String(f.who),
 						}}
-						when={whenInfo(f)}
+						when={whenInfo(f, tours)}
 						onSearch={(v) => {
 							set({
 								q: v.where,
@@ -484,7 +522,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 				<div
 					className={cn(
 						"mt-8 flex min-h-control-sm flex-col items-stretch justify-between gap-x-4 gap-y-3 md:mt-12 md:flex-row md:flex-wrap md:items-center",
-						isMap && "lg:mt-6",
+						isMap && "mt-4 md:mt-6",
 					)}
 				>
 					<h2
@@ -583,8 +621,8 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 				/>
 				{isMap ? (
 					// Map view: compact list beside a sticky map; filters move to the sheet.
-					<div className="mt-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-[var(--spacing-aside)_minmax(0,1fr)]">
-						<section aria-label="Resultados" className="min-w-0">
+					<div className="mt-4 grid flex-1 grid-cols-1 items-start gap-6 max-lg:flex max-lg:flex-col md:mt-6 lg:grid-cols-[var(--spacing-aside)_minmax(0,1fr)]">
+						<section aria-label="Resultados" className="min-w-0 max-lg:hidden">
 							{resultsFor(
 								<div className="flex flex-col gap-3">
 									{res.map((t) => (
@@ -605,7 +643,8 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 								</div>,
 							)}
 						</section>
-						<div className="relative -order-1 -mx-(--gutter-page) h-[min(64dvh,520px)] min-h-100 md:mx-0 md:h-[min(62dvh,560px)] lg:sticky lg:top-6 lg:order-none lg:h-[calc(100dvh-var(--spacing)*12)] lg:min-h-130 max-md:*:rounded-none max-md:*:shadow-none">
+						{/* --map-bottom keeps the pin card clear of the floating "Ver lista" button. */}
+						<div className="relative -mx-(--gutter-page) min-h-80 self-stretch max-lg:grid max-lg:flex-1 [--map-bottom:--spacing(16)] md:mx-0 md:mb-4 lg:sticky lg:top-6 lg:mb-0 lg:h-[calc(100dvh-var(--spacing)*12)] lg:min-h-130 lg:[--map-bottom:0px] max-md:*:rounded-none max-md:*:shadow-none">
 							<TourMap
 								items={mapItems}
 								selectedId={selId}
@@ -639,7 +678,7 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 									)
 								}
 								renderPopup={(it) => {
-									const t = getTour(it.id) || TOURS[0];
+									const t = tours.find((x) => x.id === it.id) || tours[0];
 									return (
 										<TourCardFor
 											tour={t}
@@ -723,7 +762,9 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 					className="fixed bottom-[max(--spacing(4),env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 shadow-lift lg:hidden"
 					onClick={() => {
 						set({ view: isMap ? "lista" : "mapa" });
-						countRef.current?.scrollIntoView({ block: "start" });
+						// The map view is one screen from the top of the page; the list starts at its count.
+						if (isMap) countRef.current?.scrollIntoView({ block: "start" });
+						else window.scrollTo({ top: 0 });
 					}}
 				>
 					{isMap ? (

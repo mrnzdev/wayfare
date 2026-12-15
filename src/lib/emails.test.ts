@@ -1,0 +1,106 @@
+// Run with: pnpm test.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { AGENCY } from "../data/agency.ts";
+import { type BookingMail, staffMail, travellerMail } from "./emails.ts";
+
+const ORIGIN = "https://tours.example";
+const B: BookingMail = {
+	id: "0b0e5a8e-1111-4222-8333-944455556666",
+	code: "WF-ZK3F",
+	tourTitle: "Colonia y Carmelo",
+	date: "2027-01-08",
+	endDate: "2027-01-10",
+	adults: 2,
+	children: 1,
+	total: 39200,
+	// 13:30 UTC is 10:30 in Montevideo.
+	holdUntil: "2027-01-05T13:30:00.000Z",
+	name: "Lucía <b>Prueba</b>",
+	email: "lucia@example.com",
+	phone: "+598 99 000 000",
+	meeting: { title: "Terminal Tres Cruces", text: "Bv. Artigas 1825." },
+	payment: null,
+};
+
+test("received: code, link back, and the hold time in the agency's time zone", () => {
+	const m = travellerMail("received", B, AGENCY, ORIGIN);
+	assert.equal(m.subject, "Tu reserva WF-ZK3F: falta el pago");
+	for (const part of [m.html, m.text]) {
+		assert.match(part, /WF-ZK3F/);
+		assert.match(part, /hasta las 10:30/);
+		assert.match(part, /2 adultos, 1 menor/);
+		assert.match(part, /\$ 39\.200/);
+	}
+	assert.match(
+		m.html,
+		new RegExp(`href="${ORIGIN}/confirmacion\\?reserva=${B.id}"`),
+	);
+	assert.match(m.text, new RegExp(`${ORIGIN}/confirmacion\\?reserva=${B.id}`));
+	assert.match(m.text, /mis-viajes/);
+});
+
+test("a traveller's own text can't inject html", () => {
+	const m = travellerMail("received", B, AGENCY, ORIGIN);
+	assert.doesNotMatch(m.html, /<b>Prueba/);
+	assert.match(m.html, /Hola Lucía,/);
+	const s = staffMail("received", B, AGENCY, ORIGIN);
+	assert.match(s.html, /Lucía &lt;b&gt;Prueba&lt;\/b&gt;/);
+});
+
+test("confirmed: how it was paid, the meeting point and the free-change date", () => {
+	const m = travellerMail(
+		"confirmed",
+		{ ...B, payment: { method: "credit_card", installments: 6 } },
+		AGENCY,
+		ORIGIN,
+	);
+	assert.match(m.subject, /^Reserva confirmada: Colonia y Carmelo/);
+	assert.match(m.text, /con tarjeta de crédito, en 6 cuotas/);
+	assert.match(m.text, /Terminal Tres Cruces/);
+	// freeUntilDays before 8 Jan.
+	const d = new Date(2027, 0, 8 - AGENCY.policy.freeUntilDays);
+	assert.match(m.text, new RegExp(`hasta el \\w+ ${d.getDate()} `));
+});
+
+test("cancelled: talks about a refund only if they paid", () => {
+	assert.match(
+		travellerMail("cancelled", B, AGENCY, ORIGIN).text,
+		/lugares quedaron libres/,
+	);
+	assert.match(
+		travellerMail(
+			"cancelled",
+			{ ...B, payment: { method: "debit_card", installments: 1 } },
+			AGENCY,
+			ORIGIN,
+		).text,
+		/reintegro/,
+	);
+});
+
+test("staff: new booking and payment, with the contact and a link to the panel", () => {
+	const n = staffMail("received", B, AGENCY, ORIGIN);
+	assert.match(n.subject, /^Nueva reserva WF-ZK3F/);
+	assert.match(n.text, /lucia@example\.com · \+598 99 000 000/);
+	assert.match(n.text, new RegExp(`${ORIGIN}/admin/reservas`));
+	const p = staffMail(
+		"confirmed",
+		{ ...B, payment: { method: "ticket", installments: 1 } },
+		AGENCY,
+		ORIGIN,
+	);
+	assert.match(p.subject, /^Pagada WF-ZK3F/);
+	assert.match(p.text, /en efectivo \(Abitab \/ Redpagos\)/);
+});
+
+test("staff: paid without seats, with the payment number and what to do", () => {
+	const s = staffMail("seatless", B, AGENCY, ORIGIN, "123456789");
+	assert.match(s.subject, /^Pago sin lugar WF-ZK3F/);
+	for (const part of [s.html, s.text]) {
+		assert.match(part, /pago N\.º 123456789/);
+		assert.match(part, /devolverle el dinero/);
+	}
+	assert.match(s.html, /Lucía &lt;b&gt;Prueba&lt;\/b&gt;/);
+	assert.match(s.text, new RegExp(`${ORIGIN}/admin/reservas`));
+});

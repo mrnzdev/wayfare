@@ -7,13 +7,15 @@ export function hasRoom(d: { status?: string; spotsLeft?: number }, n: number) {
 	);
 }
 
-// Uruguayan conventions: U$S for dollars, $ for pesos, dot as thousands separator.
+// Uruguayan conventions: $ for pesos (the site's currency), U$S for dollars, dot as thousands separator.
 export function formatMoney(n: number | string, currency?: Currency) {
 	if (typeof n !== "number") return n;
-	return (
-		(currency === "UYU" ? "$ " : "U$S ") +
-		String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ".")
-	);
+	return (currency === "USD" ? "U$S " : "$ ") + formatNumber(n);
+}
+
+/** "1.248": dot thousands, also for 4 digits (Intl's es locales leave those ungrouped). */
+export function formatNumber(n: number) {
+	return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
 
 const dateFmt = new Intl.DateTimeFormat("es-UY", {
@@ -62,6 +64,11 @@ export function normalize(s?: string) {
 		.normalize("NFD")
 		.replace(/[̀-ͯ]/g, "")
 		.toLowerCase();
+}
+
+/** A map search for a place (meeting points). */
+export function mapsHref(query: string) {
+	return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
 export function waHref(phone?: string, message?: string) {

@@ -83,7 +83,10 @@ ${typeTheme}
   --shadow-raised: ${value(t.shadow.tokens[0], "light")};
   --shadow-lift: ${value(t.shadow.tokens[1], "light")};
 
-  --ease-wf: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Strong ease-out: moves at once, settles softly (UI entering, responding). */
+  --ease-wf: cubic-bezier(0.23, 1, 0.32, 1);
+  /* Sheets sliding in from an edge (iOS-like). */
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @theme inline {

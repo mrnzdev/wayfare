@@ -22,6 +22,10 @@ import {
 	Wallet,
 } from "lucide-react";
 
+// Icon scale: 16 (size-4) beside small text and in small buttons, 18 in text buttons (Button's
+// default), 20 (size-5) beside body text and in icon buttons, 24 (size-6) for feature icons. Stroke
+// stays lucide's 2; only checkmarks inside small filled circles use 2.5, to hold up on colour.
+//
 // Icons are lucide-react (shadcn's icon set). Components import lucide directly; this registry
 // only serves data that names an icon as a string (tour facts, payment options, trust points),
 // so that data stays serializable when it comes from the backend.

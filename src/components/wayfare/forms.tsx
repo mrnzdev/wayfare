@@ -41,7 +41,7 @@ export function Stepper(p: {
 				aria-disabled={off || undefined}
 				onClick={() => !off && set(v + delta)}
 			>
-				{delta < 0 ? <Minus strokeWidth={2.2} /> : <Plus strokeWidth={2.2} />}
+				{delta < 0 ? <Minus /> : <Plus />}
 			</Button>
 		);
 	}

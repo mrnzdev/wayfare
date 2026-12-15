@@ -120,7 +120,8 @@ export type TourCardProps = {
 };
 
 function Rating({ rating, reviews }: { rating?: string; reviews?: number }) {
-	if (!rating) return null;
+	// A score only means something once someone has rated the tour.
+	if (!rating || !reviews) return null;
 	return (
 		<span
 			className="inline-flex shrink-0 items-center gap-1 text-small font-semibold tabular-nums"
@@ -239,7 +240,7 @@ export function TourCard(p: TourCardProps) {
 			loading="lazy"
 			decoding="async"
 			className={cn(
-				"absolute inset-0 size-full object-cover transition-transform duration-500 ease-wf",
+				"absolute inset-0 size-full object-cover transition-transform duration-300 ease-wf",
 				"group-hover/tour:scale-[1.03] motion-reduce:group-hover/tour:scale-100",
 				p.soldOut && "opacity-45",
 			)}
@@ -467,9 +468,9 @@ export function Includes(p: {
 							)}
 						>
 							{ok ? (
-								<Check className="size-3.5" strokeWidth={2.6} />
+								<Check className="size-3.5" strokeWidth={2.5} />
 							) : (
-								<Minus className="size-3.5" strokeWidth={2.6} />
+								<Minus className="size-3.5" strokeWidth={2.5} />
 							)}
 						</span>
 						<span>
@@ -523,21 +524,11 @@ export function ReviewCard(p: {
 			<figure className="flex flex-1 flex-col gap-4">
 				{p.rating ? (
 					<span
-						className="inline-flex gap-1"
+						className="stars"
 						role="img"
 						aria-label={`${decimal(p.rating)} de 5 estrellas`}
-					>
-						{[0, 1, 2, 3, 4].map((i) => (
-							<Star
-								key={i}
-								aria-hidden
-								className={cn(
-									"size-4 stroke-none",
-									i < n ? "fill-foreground" : "fill-line",
-								)}
-							/>
-						))}
-					</span>
+						style={{ "--filled": `${n * 20}px` } as React.CSSProperties}
+					/>
 				) : null}
 				<blockquote className="flex-1">
 					<p className="font-display text-h3">{p.quote}</p>
@@ -637,12 +628,20 @@ export function Gallery(p: {
 					>
 						<img
 							src={i ? x.thumb || x.src : x.src}
+							// The cover offers both sizes: a phone (where this mosaic is hidden) then picks the
+							// small one the carousel already shows, instead of fetching the full photo too.
+							srcSet={
+								!i && x.thumb ? `${x.thumb} 800w, ${x.src} 1600w` : undefined
+							}
+							sizes={
+								!i && x.thumb ? "(min-width: 720px) 50vw, 100vw" : undefined
+							}
 							alt=""
 							loading={i ? "lazy" : "eager"}
 							decoding="async"
 							ref={loaded}
 							onLoad={(e) => loaded(e.currentTarget)}
-							className="size-full object-cover transition-transform duration-500 ease-wf group-hover/tile:scale-[1.03]"
+							className="size-full object-cover transition-transform duration-300 ease-wf group-hover/tile:scale-[1.03]"
 						/>
 						{i === show.length - 1 && total > 1 ? (
 							<span
@@ -752,7 +751,7 @@ function Lightbox(p: {
 					<DialogClose
 						render={<Button variant="ghost" size="icon" className={nav} />}
 					>
-						<X className="size-[22px]" />
+						<X className="size-6" />
 						<span className="sr-only">Cerrar galería</span>
 					</DialogClose>
 				</div>

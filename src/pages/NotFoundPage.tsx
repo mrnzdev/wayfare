@@ -7,13 +7,14 @@ import {
 	Section,
 	SectionHeader,
 } from "#/components/page";
-import { Page, TourCardFor } from "#/components/site";
+import { Page, TourCardFor, useCatalog } from "#/components/site";
 import { ButtonLink, SearchBar } from "#/components/wayfare";
-import { SUGGEST, TOURS } from "#/data/tours";
+import { suggestions } from "#/lib/catalog";
 import { toFilters, toSearch, whenInfo } from "#/lib/search";
 
 export default function NotFoundPage() {
 	const navigate = useNavigate();
+	const { tours } = useCatalog();
 	return (
 		<Page current="">
 			<div className="container-page">
@@ -71,8 +72,8 @@ export default function NotFoundPage() {
 				<div className="mt-12">
 					<Eyebrow className="mb-3 block">Buscá una salida</Eyebrow>
 					<SearchBar
-						suggestions={SUGGEST}
-						when={whenInfo(toFilters({}))}
+						suggestions={suggestions(tours)}
+						when={whenInfo(toFilters({}), tours)}
 						onSearch={(v) =>
 							navigate({
 								to: "/salidas",
@@ -95,11 +96,12 @@ export default function NotFoundPage() {
 				<Section aria-labelledby="pop-h">
 					<SectionHeader id="pop-h" title="Salidas más elegidas" />
 					<Rail>
-						{TOURS.filter((t) =>
-							["colonia", "polonio", "mvd"].includes(t.id),
-						).map((t) => (
-							<TourCardFor key={t.id} tour={t} />
-						))}
+						{tours
+							.filter((t) => !t.soldOut)
+							.slice(0, 3)
+							.map((t) => (
+								<TourCardFor key={t.id} tour={t} />
+							))}
 					</Rail>
 				</Section>
 			</div>

@@ -6,7 +6,7 @@ import { cn } from "#/lib/utils.ts";
 // Icons: put `data-icon="inline-start" | "inline-end"` on a lucide icon child.
 // Links: `<Button render={<AppLink href="…" />} nativeButton={false}>`.
 const buttonVariants = cva(
-	"group/button relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-pill border-[1.5px] border-transparent font-semibold whitespace-nowrap no-underline transition-[background-color,border-color,transform,filter] duration-150 ease-wf outline-none select-none touch-manipulation focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:not-aria-[haspopup]:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100 aria-busy:cursor-progress aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-[18px] [&_svg[data-icon=inline-end]]:transition-transform [&_svg[data-icon=inline-end]]:duration-200 hover:[&_svg[data-icon=inline-end].lucide-arrow-right]:translate-x-1",
+	"group/button relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-pill border-[1.5px] border-transparent font-semibold whitespace-nowrap no-underline transition-[background-color,border-color,scale,filter] duration-150 ease-wf outline-none select-none touch-manipulation focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:not-aria-[haspopup]:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100 aria-busy:cursor-progress aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-[18px] [&_svg[data-icon=inline-end]]:transition-transform [&_svg[data-icon=inline-end]]:duration-200 hover:[&_svg[data-icon=inline-end].lucide-arrow-right]:translate-x-1",
 	{
 		variants: {
 			variant: {
@@ -25,15 +25,15 @@ const buttonVariants = cva(
 			size: {
 				// xs / icon-xs serve shadcn internals (combobox clear, calendar nav); pages use sm and up.
 				xs: "h-8 gap-1.5 px-3 text-small [&_svg:not([class*='size-'])]:size-4",
-				sm: "h-control-sm px-4 text-small",
+				sm: "h-control-sm px-4 text-small [&_svg:not([class*='size-'])]:size-4",
 				default: "h-control-md px-6 text-body",
 				lg: "h-control-lg px-8 text-body",
 				"icon-xs":
 					"size-6 after:absolute after:-inset-2.5 [&_svg:not([class*='size-'])]:size-3.5",
 				"icon-sm":
 					"size-8 after:absolute after:-inset-1.5 [&_svg:not([class*='size-'])]:size-4",
-				icon: "size-control-sm after:absolute after:-inset-0.5",
-				"icon-lg": "size-control-md",
+				icon: "size-control-sm after:absolute after:-inset-0.5 [&_svg:not([class*='size-'])]:size-5",
+				"icon-lg": "size-control-md [&_svg:not([class*='size-'])]:size-5",
 			},
 		},
 		defaultVariants: {
