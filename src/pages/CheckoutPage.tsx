@@ -278,6 +278,10 @@ export default function CheckoutPage({ view }: { view: BookingView }) {
 		else setGone(true);
 	}
 
+	// Editing a field takes its error away; it's checked again on the next submit.
+	const clearError = (k: keyof typeof errors) =>
+		errors[k] && setErrors(({ [k]: _, ...rest }) => rest);
+
 	// Shows field errors and moves focus to the first one; true when there were any.
 	function showErrors(next: typeof errors) {
 		setErrors(next);
@@ -402,6 +406,7 @@ export default function CheckoutPage({ view }: { view: BookingView }) {
 										name="name"
 										autoComplete="name"
 										error={errors.name}
+										onChange={() => clearError("name")}
 										className="md:col-span-2"
 									/>
 									<TextField
@@ -410,6 +415,7 @@ export default function CheckoutPage({ view }: { view: BookingView }) {
 										type="email"
 										autoComplete="email"
 										error={errors.email}
+										onChange={() => clearError("email")}
 										hint="Te mandamos ahí la reserva."
 									/>
 									<TextField
@@ -458,7 +464,10 @@ export default function CheckoutPage({ view }: { view: BookingView }) {
 									<Checkbox
 										id={`${id}-terms`}
 										checked={terms}
-										onCheckedChange={(v) => setTerms(v === true)}
+										onCheckedChange={(v) => {
+											setTerms(v === true);
+											clearError("terms");
+										}}
 										aria-invalid={!!errors.terms || undefined}
 										aria-describedby={
 											errors.terms ? `${id}-terms-e` : undefined
