@@ -58,6 +58,8 @@ import { cn } from "#/lib/utils";
 
 // Enough that a regional catalog shows whole; "Mostrar más" only once it really grows.
 const PAGE = 24;
+/** The search with nothing chosen: what the catalog has to show at all. */
+const BASE = toFilters({});
 const DURATIONS: { value: Duration; label: string }[] = [
 	{ value: "", label: "Todas" },
 	{ value: "1", label: "1 día" },
@@ -315,7 +317,18 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 					multiple
 					value={f.types}
 					onChange={(types) => set({ types })}
-					options={TYPES.map((o) => ({
+					// Types with nothing to show even unfiltered are left out (as on the home page); ones that
+					// other filters empty stay, greyed, so the chips don't move while filters are combined.
+					options={TYPES.filter(
+						(o) =>
+							f.types.includes(o.value) ||
+							facetCount(
+								BASE,
+								"types",
+								(t) => t.types.includes(o.value),
+								tours,
+							),
+					).map((o) => ({
 						...o,
 						count: facetCount(
 							f,
@@ -332,7 +345,12 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 					label="Duración"
 					value={f.dur ? [f.dur] : []}
 					onChange={(v) => set({ dur: (v[0] || "") as Duration })}
-					options={DURATIONS.filter((o) => o.value).map((o) => ({
+					options={DURATIONS.filter(
+						(o) =>
+							o.value &&
+							(f.dur === o.value ||
+								facetCount(BASE, "dur", (t) => durOk(t, o.value), tours)),
+					).map((o) => ({
 						...o,
 						count: facetCount(f, "dur", (t) => durOk(t, o.value), tours),
 					}))}
@@ -744,7 +762,9 @@ export default function SearchPage({ search }: { search: SalidasSearch }) {
 					className="fixed bottom-[max(--spacing(4),env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 shadow-lift lg:hidden"
 					onClick={() => {
 						set({ view: isMap ? "lista" : "mapa" });
-						countRef.current?.scrollIntoView({ block: "start" });
+						// The map view is one screen from the top of the page; the list starts at its count.
+						if (isMap) countRef.current?.scrollIntoView({ block: "start" });
+						else window.scrollTo({ top: 0 });
 					}}
 				>
 					{isMap ? (
