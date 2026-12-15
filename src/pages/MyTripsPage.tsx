@@ -147,7 +147,9 @@ function TripItem({ trip, past }: { trip: Trip; past: boolean }) {
 			dates={cap(formatRange(trip.date, trip.endDate ?? undefined))}
 			travellers={travellers}
 			countdown={
-				!past && trip.status !== "cancelled" ? countdown(trip.date) : undefined
+				!past && trip.status !== "cancelled" && !trip.paidWithoutSeats
+					? countdown(trip.date)
+					: undefined
 			}
 			status={status}
 			statusTone={tone}
@@ -285,6 +287,8 @@ export default function MyTripsPage() {
 		.map((id) => tours.find((t) => t.id === id))
 		.filter((t) => t !== undefined);
 	const name = trips?.find((t) => t.name)?.name;
+	// Paid after its seats were taken: listed (the agency is on it), but not a trip they're going on.
+	const going = upcoming.filter((t) => !t.paidWithoutSeats).length;
 	const loading = trips === null;
 	const none = trips?.length === 0;
 
@@ -293,9 +297,11 @@ export default function MyTripsPage() {
 		: none
 			? "Tus reservas y los tours que guardaste en este dispositivo."
 			: `${name ? `Hola, ${name}. ` : ""}${
-					upcoming.length
-						? `Tenés ${plural(upcoming.length, "viaje", "viajes")} en camino.`
-						: "No tenés viajes próximos."
+					going
+						? `Tenés ${plural(going, "viaje", "viajes")} en camino.`
+						: upcoming.length
+							? "La agencia te va a escribir por tu reserva."
+							: "No tenés viajes próximos."
 				}`;
 
 	return (

@@ -294,6 +294,8 @@ export type AdminBooking = {
 	/** Waiting for payment: until when (past = the time to pay ran out, the seats are free again). */
 	holdUntil: string | null;
 	createdAt: string;
+	/** Paid with Mercado Pago after its seats were taken: refund it or offer another date. */
+	paidWithoutSeats: boolean;
 };
 
 /** Sent bookings (not open holds), the ones waiting for an answer first, then by trip date. */
@@ -302,7 +304,9 @@ export const adminBookings = createServerFn().handler(
 		await requireAdmin(false);
 		const DB = await db();
 		const { results } = await DB.prepare(
-			`SELECT b.*, d.date, json_extract(t.data, '$.title') AS tour_title
+			`SELECT b.*, d.date, json_extract(t.data, '$.title') AS tour_title,
+			 b.status = 'received' AND EXISTS (SELECT 1 FROM payments p WHERE p.agency_id = b.agency_id
+			   AND p.booking_id = b.id AND p.status = 'approved') AS paid_without_seats
 			 FROM bookings b
 			 JOIN departures d ON d.agency_id = b.agency_id AND d.id = b.departure_id
 			 JOIN tours t ON t.agency_id = b.agency_id AND t.id = b.tour_id
@@ -327,6 +331,7 @@ export const adminBookings = createServerFn().handler(
 			payment: r.payment ? (JSON.parse(String(r.payment)) as Payment) : null,
 			holdUntil: r.hold_until ? String(r.hold_until) : null,
 			createdAt: String(r.created_at),
+			paidWithoutSeats: !!r.paid_without_seats,
 		}));
 	},
 );

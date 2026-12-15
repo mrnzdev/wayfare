@@ -72,6 +72,8 @@ function matches(b: AdminBooking, q: string) {
 type Answer = { b: AdminBooking; status: "confirmed" | "cancelled" };
 
 function Status({ b, view }: { b: AdminBooking; view: View }) {
+	if (b.paidWithoutSeats)
+		return <Badge variant="destructive">Pago sin lugar</Badge>;
 	if (view === "confirmed") return <Badge variant="lagoon">Pagada</Badge>;
 	if (view === "cancelled")
 		return <Badge variant="destructive">Cancelada</Badge>;
@@ -139,7 +141,12 @@ function BookingItem(p: {
 					<span className="font-semibold tabular-nums">
 						{formatMoney(b.total)}
 					</span>
-					{b.payment ? (
+					{b.paidWithoutSeats ? (
+						<span className="max-w-60 text-small text-muted-foreground md:text-right">
+							Pagó con Mercado Pago cuando ya no había lugar. Ofrecele otra
+							fecha o devolvele el pago.
+						</span>
+					) : b.payment ? (
 						<span className="text-small text-muted-foreground">
 							{PAY[b.payment.method] ?? b.payment.method}
 							{b.payment.installments > 1
@@ -150,7 +157,8 @@ function BookingItem(p: {
 				</div>
 				{b.status === "received" || b.status === "confirmed" ? (
 					<div className="flex flex-wrap gap-2">
-						{b.status === "received" ? (
+						{/* Marking it paid by hand would record a cash payment that never happened. */}
+						{b.status === "received" && !b.paidWithoutSeats ? (
 							<Button
 								size="sm"
 								disabled={p.busy}
@@ -188,6 +196,11 @@ export default function AdminBookingsPage({
 		v === "all" ? bookings.length : views.filter((x) => x === v).length;
 	const waiting = count("waiting");
 	const lapsed = count("lapsed");
+	// Paid without seats is a lapsed booking too, but the lead tells it apart (it needs another answer).
+	const seatless = bookings.filter((b) => b.paidWithoutSeats).length;
+	const unpaid = bookings.filter(
+		(b, i) => views[i] === "lapsed" && !b.paidWithoutSeats,
+	).length;
 	// Open on what needs an answer; everything when nothing does.
 	const [view, setView] = useState<View>(
 		waiting ? "waiting" : lapsed ? "lapsed" : "all",
@@ -231,8 +244,11 @@ export default function AdminBookingsPage({
 					{waiting
 						? `${plural(waiting, "reserva espera", "reservas esperan")} que el viajero pague.`
 						: "Ninguna está esperando un pago."}
-					{lapsed
-						? ` ${plural(lapsed, "pago venció", "pagos vencieron")}: escribiles o cancelalas.`
+					{unpaid
+						? ` ${plural(unpaid, "pago venció", "pagos vencieron")}: escribiles o cancelalas.`
+						: ""}
+					{seatless
+						? ` ${plural(seatless, "viajero pagó", "viajeros pagaron")} cuando ya no había lugar: ofreceles otra fecha o devolveles el pago.`
 						: ""}
 				</Lead>
 			</div>
@@ -310,7 +326,7 @@ export default function AdminBookingsPage({
 					const seats = plural(a.b.adults + a.b.children, "lugar", "lugares");
 					if (a.status === "confirmed")
 						return `Para un pago que recibiste por fuera de Mercado Pago, como efectivo o transferencia. Sus ${seats} quedan confirmados y le mandamos la confirmación por email.`;
-					return a.b.status === "confirmed"
+					return a.b.status === "confirmed" || a.b.paidWithoutSeats
 						? `Sus ${seats} quedan libres y le avisamos por email. El reintegro del pago lo hacés aparte, en Mercado Pago.`
 						: `Sus ${seats} quedan libres y le avisamos por email.`;
 				}}
