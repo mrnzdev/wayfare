@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Mail } from "lucide-react";
 import { useState } from "react";
 import {
 	Eyebrow,
@@ -32,6 +32,7 @@ import {
 	SearchBar,
 	WfLink,
 	WhatsAppButton,
+	waHref,
 } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
 import { PHOTOS } from "#/data/photos";
@@ -307,27 +308,68 @@ export default function HomePage() {
 					<div className="mb-6 flex flex-col gap-2 md:mb-8">
 						<H2 id="rev-h">Lo que cuentan</H2>
 						{RATING ? (
-							<p className="flex items-baseline gap-2">
+							<p className="flex flex-wrap items-center gap-x-3 gap-y-1">
 								<b className="font-display text-h1">{RATING.score}</b>
+								<span
+									className="stars"
+									aria-hidden
+									style={
+										{
+											"--filled": `${(HOME.rating?.score ?? 0) * 20}px`,
+										} as React.CSSProperties
+									}
+								/>
 								<span className="text-muted-foreground">
 									de 5 · {RATING.text}
 								</span>
 							</p>
 						) : null}
 					</div>
-					{/* Holds no links, so the rail itself takes focus for keyboard scrolling on phones. */}
-					<Rail label="Opiniones" focusable>
-						{HOME.reviews.map((r) => (
-							<ReviewCard key={r.name} rating={5} {...r} />
-						))}
+					{/* Each names the tour it's about and links to it: the next step after reading one. The
+					    stars are left to the summary above, so the cards lead with the trip. */}
+					<Rail label="Opiniones">
+						{HOME.reviews.map((r) => {
+							const t = tours.find((x) => x.id === r.tour);
+							return (
+								<ReviewCard
+									key={r.name}
+									{...r}
+									tour={t && { title: t.title, href: `/tours/${t.id}` }}
+								/>
+							);
+						})}
 					</Rail>
 				</Section>
 
-				<Section id="preguntas" aria-labelledby="faq-h">
-					<SectionHeader id="faq-h" title="Preguntas frecuentes" />
+				{/* Heading beside the questions on wide screens, so the answers aren't a narrow column next
+				    to empty space; the way out for an unanswered question sits right under the heading. */}
+				<Section
+					id="preguntas"
+					aria-labelledby="faq-h"
+					className="grid gap-x-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
+				>
+					<SectionHeader
+						id="faq-h"
+						title="Preguntas frecuentes"
+						className="lg:mb-0 lg:self-start"
+						lead={
+							<>
+								¿No está la tuya?{" "}
+								<a
+									href={waHref(AGENCY.whatsapp, "Hola, tengo una consulta.")}
+									target="_blank"
+									rel="noopener noreferrer"
+									className="font-semibold text-foreground underline underline-offset-4"
+								>
+									Escribinos por WhatsApp
+								</a>
+								.
+							</>
+						}
+					/>
 					{/* Answers stay in the page while closed (hidden="until-found"), so they're in the HTML and
 					    the browser's find opens them. */}
-					<Accordion className="max-w-3xl">
+					<Accordion>
 						{AGENCY.faq.map((q) => (
 							<AccordionItem key={q.title} value={q.title}>
 								<AccordionTrigger>{q.title}</AccordionTrigger>
@@ -359,7 +401,9 @@ export default function HomePage() {
 									/>
 								}
 							>
-								Pedir presupuesto
+								{/* Says it opens the mail app, so the tap doesn't surprise. */}
+								<Mail aria-hidden />
+								Pedir presupuesto por email
 							</Button>
 						</div>
 					</div>

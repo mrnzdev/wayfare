@@ -509,7 +509,8 @@ export function ReviewCard(p: {
 	origin?: string;
 	date?: string;
 	rating?: number;
-	tour?: string;
+	/** The tour it's about, as a link above the quote. */
+	tour?: { title: string; href: string };
 	className?: string;
 }) {
 	const initials = p.name
@@ -530,6 +531,14 @@ export function ReviewCard(p: {
 						style={{ "--filled": `${n * 20}px` } as React.CSSProperties}
 					/>
 				) : null}
+				{p.tour ? (
+					<WfLink
+						href={p.tour.href}
+						className="self-start text-small font-semibold text-muted-foreground no-underline underline-offset-4 transition-colors hover:text-foreground hover:underline"
+					>
+						{p.tour.title}
+					</WfLink>
+				) : null}
 				<blockquote className="flex-1">
 					<p className="font-display text-h3">{p.quote}</p>
 				</blockquote>
@@ -546,11 +555,6 @@ export function ReviewCard(p: {
 						</span>
 					</span>
 				</figcaption>
-				{p.tour ? (
-					<div>
-						<Badge>{p.tour}</Badge>
-					</div>
-				) : null}
 			</figure>
 		</Card>
 	);
