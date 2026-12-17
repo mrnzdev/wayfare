@@ -705,13 +705,18 @@ export function StickyBookingBar(p: {
 	message?: string;
 	fixed?: boolean;
 	hideOnDesktop?: boolean;
+	/** Slides it down out of the way (and out of the tab order), e.g. while the full booking box shows. */
+	hidden?: boolean;
 	className?: string;
 }) {
 	const cta = p.cta || { label: "Ver fechas", href: "#reservar" };
 	return (
 		<section
 			aria-label="Reserva rápida"
+			inert={p.hidden}
 			className={cn(
+				"transition-[translate] duration-200 ease-wf motion-reduce:transition-none",
+				p.hidden && "translate-y-full",
 				"flex items-center justify-between gap-3 border-t bg-card px-(--gutter-page) py-3 shadow-[0_-8px_24px_-16px_rgb(22_19_15/0.35)]",
 				p.fixed !== false &&
 					"fixed inset-x-0 bottom-0 z-45 pb-[max(--spacing(3),env(safe-area-inset-bottom))]",

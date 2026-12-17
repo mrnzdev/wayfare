@@ -8,7 +8,7 @@ import {
 	Star,
 	TriangleAlert,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
 	Aside,
@@ -144,6 +144,19 @@ export default function TourPage({
 	const t = detail.tour;
 	const soldOut = detail.departures.every((d) => d.status === "soldout");
 	const [act, setAct] = useState(1);
+	// The phone's sticky "Ver fechas" bar steps aside while the booking box itself is on screen:
+	// it would only repeat it, and cover its lower part.
+	const [panelShown, setPanelShown] = useState(false);
+	useEffect(() => {
+		const el = document.getElementById("reservar");
+		if (!el) return;
+		const io = new IntersectionObserver(
+			([e]) => setPanelShown(e.isIntersecting),
+			{ rootMargin: "0px 0px -96px 0px" },
+		);
+		io.observe(el);
+		return () => io.disconnect();
+	}, []);
 	const saved = !!useStored(SAVED)?.includes(t.id);
 	const firstDay = detail.itinerary.findIndex((d) => d.stop === act);
 	const more = related(t, useCatalog().tours);
@@ -372,9 +385,53 @@ export default function TourPage({
 						</li>
 					))}
 				</ul>
-				<Split>
-					<Stack>
-						<Lead className="text-foreground">{detail.intro}</Lead>
+				{/* In the HTML the booking box follows the intro, so phones reach the dates on the second
+				    screen instead of after the whole page; on wide screens the grid puts it in its own
+				    column beside everything, as before. */}
+				<Split className="lg:gap-y-12">
+					<Lead className="text-foreground lg:col-start-1 lg:row-start-1">
+						{detail.intro}
+					</Lead>
+					<Aside
+						id="reservar"
+						aria-label="Reserva"
+						className="scroll-mt-6 lg:col-start-2 lg:row-span-2 lg:row-start-1"
+					>
+						{search?.aviso ? (
+							<Alert>
+								<TriangleAlert />
+								<AlertTitle>
+									{search.aviso === "grupo"
+										? `Este tour es para grupos de hasta ${t.groupSize} personas`
+										: "Esa fecha ya no está disponible"}
+								</AlertTitle>
+								<AlertDescription>
+									{search.aviso === "grupo"
+										? "Para un grupo más grande, escribinos y lo armamos a medida."
+										: search.aviso === "lugar"
+											? `La salida que elegiste ya no tiene lugar para ${search.personas === 1 ? "1 persona" : `${search.personas} personas`}. Elegí otra fecha.`
+											: "La salida de tu link ya no está en el calendario. Elegí otra fecha."}
+								</AlertDescription>
+							</Alert>
+						) : null}
+						<BookingPanel
+							tourName={t.title}
+							priceFrom={t.price}
+							installments={detail.installments}
+							assurance={`Pagás al reservar con Mercado Pago, hasta ${AGENCY.policy.installments} cuotas sin recargo.`}
+							childPrice={detail.childPrice}
+							whatsapp={AGENCY.whatsapp}
+							departures={detail.departures}
+							defaultDeparture={search?.salida}
+							defaultAdults={search?.personas}
+							waitingCount={detail.waitingCount}
+							alternativesHref="#parecidas"
+							months={waitlistMonths(detail.departures[0]?.date)}
+							onJoin={(d) => joinWaitlist({ data: { ...d, tourId: t.id } })}
+							onReserve={reserve}
+						/>
+					</Aside>
+					<Stack className="lg:col-start-1 lg:row-start-2">
 						<section aria-labelledby="rec-h" className="flex flex-col gap-6">
 							<H3 id="rec-h">Recorrido</H3>
 							<RouteMap
@@ -420,19 +477,6 @@ export default function TourPage({
 								</div>
 							</Card>
 						</section>
-						<section aria-labelledby="faq-h" className="flex flex-col gap-6">
-							<H3 id="faq-h">Preguntas frecuentes</H3>
-							<Accordion>
-								{detail.faq.map((q) => (
-									<AccordionItem key={q.title} value={q.title}>
-										<AccordionTrigger>{q.title}</AccordionTrigger>
-										<AccordionContent hiddenUntilFound>
-											{q.content}
-										</AccordionContent>
-									</AccordionItem>
-								))}
-							</Accordion>
-						</section>
 						{hasReviews ? (
 							<section
 								id="opiniones"
@@ -463,44 +507,25 @@ export default function TourPage({
 										opiniones de viajeros de este tour.
 									</p>
 								) : null}
+								<section
+									aria-labelledby="faq-h"
+									className="flex flex-col gap-6"
+								>
+									<H3 id="faq-h">Preguntas frecuentes</H3>
+									<Accordion>
+										{detail.faq.map((q) => (
+											<AccordionItem key={q.title} value={q.title}>
+												<AccordionTrigger>{q.title}</AccordionTrigger>
+												<AccordionContent hiddenUntilFound>
+													{q.content}
+												</AccordionContent>
+											</AccordionItem>
+										))}
+									</Accordion>
+								</section>
 							</section>
 						) : null}
 					</Stack>
-					<Aside id="reservar" aria-label="Reserva" className="scroll-mt-6">
-						{search?.aviso ? (
-							<Alert>
-								<TriangleAlert />
-								<AlertTitle>
-									{search.aviso === "grupo"
-										? `Este tour es para grupos de hasta ${t.groupSize} personas`
-										: "Esa fecha ya no está disponible"}
-								</AlertTitle>
-								<AlertDescription>
-									{search.aviso === "grupo"
-										? "Para un grupo más grande, escribinos y lo armamos a medida."
-										: search.aviso === "lugar"
-											? `La salida que elegiste ya no tiene lugar para ${search.personas === 1 ? "1 persona" : `${search.personas} personas`}. Elegí otra fecha.`
-											: "La salida de tu link ya no está en el calendario. Elegí otra fecha."}
-								</AlertDescription>
-							</Alert>
-						) : null}
-						<BookingPanel
-							tourName={t.title}
-							priceFrom={t.price}
-							installments={detail.installments}
-							assurance={`Pagás al reservar con Mercado Pago, hasta ${AGENCY.policy.installments} cuotas sin recargo.`}
-							childPrice={detail.childPrice}
-							whatsapp={AGENCY.whatsapp}
-							departures={detail.departures}
-							defaultDeparture={search?.salida}
-							defaultAdults={search?.personas}
-							waitingCount={detail.waitingCount}
-							alternativesHref="#parecidas"
-							months={waitlistMonths(detail.departures[0]?.date)}
-							onJoin={(d) => joinWaitlist({ data: { ...d, tourId: t.id } })}
-							onReserve={reserve}
-						/>
-					</Aside>
 				</Split>
 				{more.length ? (
 					<Section id="parecidas" aria-labelledby="more-h">
@@ -520,6 +545,7 @@ export default function TourPage({
 					</Section>
 				) : null}
 				<StickyBookingBar
+					hidden={panelShown}
 					priceFrom={t.price}
 					departure={next}
 					note={soldOut ? "agotado" : undefined}
