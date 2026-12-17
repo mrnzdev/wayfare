@@ -6,7 +6,7 @@ import {
 	Lock,
 	TriangleAlert,
 } from "lucide-react";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Aside, H1, H3, Split } from "#/components/page";
 import { AgencyLogo } from "#/components/site";
@@ -38,6 +38,7 @@ import {
 } from "#/components/ui/select";
 import { Spinner } from "#/components/ui/spinner";
 import {
+	ButtonLink,
 	CheckoutSteps,
 	formatDates,
 	formatMoney,
@@ -216,6 +217,12 @@ export default function CheckoutPage({ view }: { view: BookingView }) {
 	const t = detail.tour;
 	const { adults, children, total } = booking;
 	const [gone, setGone] = useState(false);
+	const goneRef = useRef<HTMLDivElement>(null);
+	// The message is at the top and they submitted at the bottom: bring it to them.
+	useEffect(() => {
+		if (gone) goneRef.current?.focus();
+	}, [gone]);
+	const otherDates = `/tours/${t.id}?personas=${adults + children}#reservar`;
 	const travellers = [
 		plural(adults, "adulto", "adultos"),
 		children ? plural(children, "menor", "menores") : "",
@@ -383,7 +390,13 @@ export default function CheckoutPage({ view }: { view: BookingView }) {
 							onSubmit={submit}
 						>
 							{gone ? (
-								<Alert variant="destructive" role="alert">
+								<Alert
+									ref={goneRef}
+									tabIndex={-1}
+									variant="destructive"
+									role="alert"
+									className="scroll-mt-24 outline-none"
+								>
 									<TriangleAlert />
 									<AlertTitle>Esos lugares ya no están libres</AlertTitle>
 									<AlertDescription>
@@ -391,7 +404,7 @@ export default function CheckoutPage({ view }: { view: BookingView }) {
 										reservó.{" "}
 										<a
 											className="font-semibold underline underline-offset-3"
-											href={`/tours/${t.id}?personas=${adults + children}#reservar`}
+											href={otherDates}
 										>
 											Elegí otra fecha
 										</a>
@@ -498,18 +511,26 @@ export default function CheckoutPage({ view }: { view: BookingView }) {
 										{formatMoney(total)}
 									</span>
 								</p>
-								{/* aria-disabled (not disabled) while busy keeps focus on the button. */}
-								<Button
-									type="submit"
-									size="lg"
-									className="w-full"
-									aria-busy={busy || undefined}
-									aria-disabled={busy || undefined}
-								>
-									{busy ? <Spinner data-icon="inline-start" /> : null}
-									Ir a pagar {formatMoney(total)}
-									{busy ? null : <ArrowRight data-icon="inline-end" />}
-								</Button>
+								{/* Seats gone: paying is off, so the button leads to the way forward instead. */}
+								{gone ? (
+									<ButtonLink size="lg" className="w-full" href={otherDates}>
+										Elegir otra fecha
+										<ArrowRight data-icon="inline-end" />
+									</ButtonLink>
+								) : (
+									// aria-disabled (not disabled) while busy keeps focus on the button.
+									<Button
+										type="submit"
+										size="lg"
+										className="w-full"
+										aria-busy={busy || undefined}
+										aria-disabled={busy || undefined}
+									>
+										{busy ? <Spinner data-icon="inline-start" /> : null}
+										Ir a pagar {formatMoney(total)}
+										{busy ? null : <ArrowRight data-icon="inline-end" />}
+									</Button>
+								)}
 								<p className="text-center text-small text-muted-foreground">
 									Te llevamos a Mercado Pago para pagar.{" "}
 									<a
