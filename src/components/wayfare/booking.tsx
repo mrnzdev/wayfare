@@ -39,6 +39,7 @@ import {
 	type Currency,
 	cap,
 	formatDate,
+	formatDates,
 	formatMoney,
 	hasRoom,
 	plural,
@@ -197,8 +198,7 @@ export function DeparturePicker(p: {
 											sold && "text-muted-foreground line-through",
 										)}
 									>
-										{formatDate(d.date)}
-										{d.endDate ? ` – ${formatDate(d.endDate)}` : ""}
+										{formatDates(d.date, d.endDate)}
 									</FieldTitle>
 									<FieldDescription
 										className={cn(
