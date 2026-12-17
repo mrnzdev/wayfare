@@ -99,6 +99,8 @@ function PassengerItem({ p, d }: { p: Passenger; d: AdminDeparture }) {
 				<span className="font-semibold">{c.name}</span>
 				{p.status === "confirmed" ? (
 					<Badge variant="lagoon">Pagada</Badge>
+				) : p.paidWithoutSeats ? (
+					<Badge variant="destructive">Pago sin lugar</Badge>
 				) : p.expired ? (
 					<Badge variant="destructive">Pago vencido</Badge>
 				) : (
@@ -224,8 +226,14 @@ function ToDo({
 }) {
 	const all = departures.flatMap((d) => d.passengers);
 	const toPay = all.filter((p) => p.status === "received" && !p.expired).length;
-	const lapsed = all.filter((p) => p.expired).length;
+	// Paid with no seat left: money taken, so it comes first and isn't a lapsed payment.
+	const seatless = all.filter((p) => p.paidWithoutSeats).length;
+	const lapsed = all.filter((p) => p.expired && !p.paidWithoutSeats).length;
 	const items = [
+		seatless && {
+			text: `${plural(seatless, "viajero pagó", "viajeros pagaron")} sin lugar`,
+			hint: "Ofreceles otra fecha o devolveles el pago.",
+		},
 		toPay && {
 			text: `${plural(toPay, "reserva espera", "reservas esperan")} el pago`,
 			hint: "Se cancelan solas si no pagan a tiempo.",

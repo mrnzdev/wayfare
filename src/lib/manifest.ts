@@ -14,6 +14,8 @@ export type ManifestBooking = {
 	contact: Contact | null;
 	holdUntil: string | null;
 	createdAt: string;
+	/** Paid after its seats were taken: the agency owes them another date or the money back. */
+	paidWithoutSeats?: boolean;
 };
 
 /** A sent booking on the departure. `expired`: it waited for payment past its hold, so its seats are free again. */
