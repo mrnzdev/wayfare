@@ -449,7 +449,10 @@ const bookingsByDeparture = createServerOnlyFn(
 				? ["d.date >=", where.from]
 				: ["d.tour_id =", where.tourId];
 		const { results } = await DB.prepare(
-			`SELECT b.* FROM bookings b
+			`SELECT b.*,
+			 b.status = 'received' AND EXISTS (SELECT 1 FROM payments p WHERE p.agency_id = b.agency_id
+			   AND p.booking_id = b.id AND p.status = 'approved') AS paid_without_seats
+			 FROM bookings b
 			 JOIN departures d ON d.agency_id = b.agency_id AND d.id = b.departure_id
 			 WHERE b.agency_id = ?1 AND ${col} ?2 AND b.status != 'cancelled'`,
 		)
@@ -468,6 +471,7 @@ const bookingsByDeparture = createServerOnlyFn(
 				contact: r.contact ? (JSON.parse(String(r.contact)) as Contact) : null,
 				holdUntil: r.hold_until ? String(r.hold_until) : null,
 				createdAt: String(r.created_at),
+				paidWithoutSeats: !!r.paid_without_seats,
 			};
 			byDep.set(b.departureId, [...(byDep.get(b.departureId) ?? []), b]);
 		}
