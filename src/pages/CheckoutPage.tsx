@@ -103,13 +103,15 @@ function TextField(
 // Document type and number side by side: one belongs to the other.
 function DocFields(p: { suffix?: string; hint?: string }) {
 	const id = useId();
+	const [type, setType] = useState("ci");
 	return (
 		<>
 			<Field>
 				<FieldLabel id={`${id}-type`}>Documento</FieldLabel>
 				<Select
 					items={DOCS}
-					defaultValue="ci"
+					value={type}
+					onValueChange={(v) => setType(String(v))}
 					name={`doctype${p.suffix || ""}`}
 				>
 					<SelectTrigger aria-labelledby={`${id}-type`} className="w-full">
@@ -127,7 +129,8 @@ function DocFields(p: { suffix?: string; hint?: string }) {
 			<TextField
 				label="Número de documento"
 				name={`doc${p.suffix || ""}`}
-				inputMode="numeric"
+				// Cédula and DNI are digits; passports and RG have letters too.
+				inputMode={type === "ci" || type === "dni" ? "numeric" : "text"}
 				hint={p.hint}
 			/>
 		</>
