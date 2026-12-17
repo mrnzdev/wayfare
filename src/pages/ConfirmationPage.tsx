@@ -212,9 +212,13 @@ export default function ConfirmationPage({
 		.join(", ");
 	// Same format as everywhere else on the site ("jue 24 dic"), not 24/12/2026.
 	const [y, m, d] = dep.date.split("-").map(Number);
-	const deadline = formatDate(
-		dateToIso(new Date(y, m - 1, d - AGENCY.policy.freeUntilDays)),
+	const deadlineIso = dateToIso(
+		new Date(y, m - 1, d - AGENCY.policy.freeUntilDays),
 	);
+	const deadline = formatDate(deadlineIso);
+	// Close to the trip the free cancellation is over: say so instead of a date already gone.
+	const freeCancel = now === null || dateToIso(new Date(now)) <= deadlineIso;
+	const confirmed = booking.status === "confirmed";
 	const steps = [
 		...(pay
 			? [
@@ -343,20 +347,23 @@ export default function ConfirmationPage({
 								code={code}
 							/>
 							<div className="flex flex-wrap items-center gap-3">
-								<ButtonLink
-									variant="secondary"
-									href={icsHref({
-										code,
-										title: t.title,
-										start: dep.date,
-										end: dep.endDate,
-										location: detail.meeting.title,
-									})}
-									download={`${code}.ics`}
-								>
-									<CalendarPlus data-icon="inline-start" />
-									Agregar al calendario
-								</ButtonLink>
+								{/* Only a trip that's on goes in the calendar. */}
+								{confirmed ? (
+									<ButtonLink
+										variant="secondary"
+										href={icsHref({
+											code,
+											title: t.title,
+											start: dep.date,
+											end: dep.endDate,
+											location: detail.meeting.title,
+										})}
+										download={`${code}.ics`}
+									>
+										<CalendarPlus data-icon="inline-start" />
+										Agregar al calendario
+									</ButtonLink>
+								) : null}
 								<ButtonLink variant="outline" href="/mis-viajes">
 									Ver mis viajes
 								</ButtonLink>
@@ -384,27 +391,34 @@ export default function ConfirmationPage({
 							</section>
 						) : null}
 					</Stack>
-					<Aside aria-label="Antes de viajar">
-						<Card className="gap-4 px-6">
-							<H4 id="bring-h">Qué llevar</H4>
-							<Includes
-								includedTitle={false}
-								included={[
-									"Cédula o pasaporte vigente",
-									"Calzado cómodo para caminar",
-									"Abrigo liviano para la noche",
-									"Protector solar y gorro",
-								]}
-							/>
-						</Card>
-						<Alert>
-							<Info />
-							<AlertTitle>¿Cambio de planes?</AlertTitle>
-							<AlertDescription>
-								Podés cancelar sin costo hasta el {deadline} desde Mis viajes o
-								escribiéndonos.
-							</AlertDescription>
-						</Alert>
+					<Aside aria-label={confirmed ? "Antes de viajar" : "Ayuda"}>
+						{/* What to pack and how to cancel only once the trip is on; until then (or once
+						    cancelled) the way to ask is all that's useful here. */}
+						{confirmed ? (
+							<>
+								<Card className="gap-4 px-6">
+									<H4 id="bring-h">Qué llevar</H4>
+									<Includes
+										includedTitle={false}
+										included={[
+											"Cédula o pasaporte vigente",
+											"Calzado cómodo para caminar",
+											"Abrigo liviano para la noche",
+											"Protector solar y gorro",
+										]}
+									/>
+								</Card>
+								<Alert>
+									<Info />
+									<AlertTitle>¿Cambio de planes?</AlertTitle>
+									<AlertDescription>
+										{freeCancel
+											? `Podés cancelar sin costo hasta el ${deadline}: escribinos con tu código ${code}.`
+											: `Ya pasó el plazo para cancelar sin costo (${AGENCY.policy.freeUntilDays} días antes de la salida). Escribinos igual y vemos qué se puede hacer.`}
+									</AlertDescription>
+								</Alert>
+							</>
+						) : null}
 						<WhatsAppButton
 							phone={AGENCY.whatsapp}
 							block
