@@ -28,6 +28,14 @@ export function formatDate(iso: string) {
 	return dateFmt.format(new Date(y, m - 1, d)).replace(/[.,]/g, "");
 }
 
+/** A trip's dates, the month said once when it's the same: "vie 8 – dom 10 ene", "sáb 30 ene – lun 1 feb". */
+export function formatDates(from: string, to?: string) {
+	const a = formatDate(from);
+	if (!to) return a;
+	const b = formatDate(to);
+	return `${from.slice(0, 7) === to.slice(0, 7) ? a.replace(/ \S+$/, "") : a} – ${b}`;
+}
+
 export const isoToDate = (iso: string) => {
 	const [y, m, d] = iso.split("-").map(Number);
 	return new Date(y, m - 1, d);

@@ -39,7 +39,7 @@ import {
 import { Spinner } from "#/components/ui/spinner";
 import {
 	CheckoutSteps,
-	formatDate,
+	formatDates,
 	formatMoney,
 	OrderSummary,
 	plural,
@@ -227,7 +227,7 @@ export default function CheckoutPage({ view }: { view: BookingView }) {
 		terms?: string;
 	}>({});
 	const [busy, setBusy] = useState(false);
-	const dates = `${formatDate(dep.date)}${dep.endDate ? ` – ${formatDate(dep.endDate)}` : ""}`;
+	const dates = formatDates(dep.date, dep.endDate);
 
 	async function submit(e: React.FormEvent<HTMLFormElement>) {
 		e.preventDefault();
