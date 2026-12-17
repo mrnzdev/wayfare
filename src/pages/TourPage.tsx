@@ -12,7 +12,6 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
 	Aside,
-	Eyebrow,
 	Grid,
 	H1,
 	H3,
@@ -322,7 +321,6 @@ export default function TourPage({
 				)}
 				<div className="mt-8 flex flex-wrap items-end justify-between gap-4">
 					<div className="flex min-w-0 flex-1 flex-col gap-2">
-						<Eyebrow>{t.place}</Eyebrow>
 						<H1 className="max-w-[16ch]">{t.title}</H1>
 						<div className="mt-2 flex flex-wrap items-center gap-2">
 							{soldOut ? (
