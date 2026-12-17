@@ -70,7 +70,10 @@ export default function AdminToursPage({ tours }: { tours: AdminTour[] }) {
 												{t.title}
 											</Link>
 											<span className="block text-muted-foreground">
-												{t.place} · {t.region}
+												{/* The region only when it says more than the place ("Rocha · Rocha"). */}
+												{t.place === t.region
+													? t.place
+													: `${t.place} · ${t.region}`}
 											</span>
 										</td>
 										<td className="px-4 py-3 tabular-nums">
