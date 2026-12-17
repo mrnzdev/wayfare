@@ -147,9 +147,8 @@ function TripItem({ trip, past }: { trip: Trip; past: boolean }) {
 			dates={cap(formatRange(trip.date, trip.endDate ?? undefined))}
 			travellers={travellers}
 			countdown={
-				!past && trip.status !== "cancelled" && !trip.paidWithoutSeats
-					? countdown(trip.date)
-					: undefined
+				// Only for a trip that's on: an unpaid booking counting down reads like it's happening.
+				!past && trip.status === "confirmed" ? countdown(trip.date) : undefined
 			}
 			status={status}
 			statusTone={tone}
@@ -287,8 +286,12 @@ export default function MyTripsPage() {
 		.map((id) => tours.find((t) => t.id === id))
 		.filter((t) => t !== undefined);
 	const name = trips?.find((t) => t.name)?.name;
-	// Paid after its seats were taken: listed (the agency is on it), but not a trip they're going on.
-	const going = upcoming.filter((t) => !t.paidWithoutSeats).length;
+	// On their way: confirmed only. Unpaid ones are said apart; one paid after its seats were taken is
+	// listed (the agency is on it) but is neither.
+	const going = upcoming.filter((t) => t.status === "confirmed").length;
+	const unpaid = upcoming.filter(
+		(t) => t.status !== "confirmed" && !t.paidWithoutSeats,
+	).length;
 	const loading = trips === null;
 	const none = trips?.length === 0;
 
@@ -297,8 +300,14 @@ export default function MyTripsPage() {
 		: none
 			? "Tus reservas y los tours que guardaste en este dispositivo."
 			: `${name ? `Hola, ${name}. ` : ""}${
-					going
-						? `Tenés ${plural(going, "viaje", "viajes")} en camino.`
+					going || unpaid
+						? `Tenés ${[
+								going && `${plural(going, "viaje", "viajes")} en camino`,
+								unpaid &&
+									`${plural(unpaid, "reserva", "reservas")} esperando el pago`,
+							]
+								.filter(Boolean)
+								.join(" y ")}.`
 						: upcoming.length
 							? "La agencia te va a escribir por tu reserva."
 							: "No tenés viajes próximos."
