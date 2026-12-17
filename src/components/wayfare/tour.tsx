@@ -474,9 +474,12 @@ export function Includes(p: {
 							)}
 						</span>
 						<span>
-							<span className="sr-only">
-								{ok ? "Incluido: " : "No incluido: "}
-							</span>
+							{/* Only needed to tell the two lists apart (a packing list has just one). */}
+							{p.excluded?.length ? (
+								<span className="sr-only">
+									{ok ? "Incluido: " : "No incluido: "}
+								</span>
+							) : null}
 							{t}
 						</span>
 					</li>
