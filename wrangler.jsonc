@@ -45,7 +45,10 @@
       // The Access application on wayfare.orbe.studio/admin (Zero Trust > Access controls > Applications).
       "vars": {
         "ACCESS_TEAM_DOMAIN": "cool-sun-d932.cloudflareaccess.com",
-        "ACCESS_AUD": "357b4a40b67ddfe3db95388f360ef22e12cecde1bf4336865f9ab4548453e1e2"
+        "ACCESS_AUD": "357b4a40b67ddfe3db95388f360ef22e12cecde1bf4336865f9ab4548453e1e2",
+        // Sending is enabled for wayfare.orbe.studio (`wrangler email sending list`). Staff notes go to
+        // the EMAIL_STAFF secret.
+        "EMAIL_FROM": "reservas@wayfare.orbe.studio"
       }
     }
   }
