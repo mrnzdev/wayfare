@@ -2,7 +2,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AGENCY } from "../data/agency.ts";
-import { type BookingMail, staffMail, travellerMail } from "./emails.ts";
+import {
+	type BookingMail,
+	reminderMail,
+	staffMail,
+	travellerMail,
+} from "./emails.ts";
 
 const ORIGIN = "https://tours.example";
 const B: BookingMail = {
@@ -103,4 +108,28 @@ test("staff: paid without seats, with the payment number and what to do", () => 
 	}
 	assert.match(s.html, /Lucía &lt;b&gt;Prueba&lt;\/b&gt;/);
 	assert.match(s.text, new RegExp(`${ORIGIN}/admin/reservas`));
+});
+
+test("trip reminder: the date, meeting point and what to bring, escaped", () => {
+	const m = reminderMail("trip", B, AGENCY, ORIGIN);
+	assert.equal(m.subject, "Nos vemos el vie 8 ene: Colonia y Carmelo");
+	for (const part of [m.html, m.text]) {
+		assert.match(part, /Terminal Tres Cruces/);
+		assert.match(part, /cédula o pasaporte vigente/);
+		assert.match(part, /confirmacion\?reserva=0b0e5a8e/);
+	}
+	assert.doesNotMatch(m.html, /<b>Prueba/);
+});
+
+test("coupon reminder: the deadline in the agency's time zone", () => {
+	// 02:59 UTC on the 7th is 23:59 on the 6th in Montevideo.
+	const m = reminderMail(
+		"coupon",
+		B,
+		AGENCY,
+		ORIGIN,
+		"2027-01-07T02:59:00.000Z",
+	);
+	assert.equal(m.subject, "Tu cupón de la reserva WF-ZK3F vence pronto");
+	assert.match(m.text, /antes del mié 6 ene a las 23:59/);
 });

@@ -37,7 +37,7 @@ import {
 	TicketStub,
 	WhatsAppButton,
 } from "#/components/wayfare";
-import { AGENCY } from "#/data/agency";
+import { AGENCY, PACKING } from "#/data/agency";
 import { remember, TRIPS } from "#/lib/stored";
 import { type BookingView, startPayment } from "#/server/bookings";
 
@@ -232,7 +232,7 @@ export default function ConfirmationPage({
 		{
 			icon: <MessageCircle className="size-6" />,
 			title: "48 h antes te escribimos",
-			text: "Por WhatsApp, con el nombre de tu guía y el pronóstico del tiempo.",
+			text: "Por email, con el punto de encuentro y qué llevar.",
 		},
 		{
 			icon: <MapPin className="size-6" />,
@@ -398,15 +398,7 @@ export default function ConfirmationPage({
 							<>
 								<Card className="gap-4 px-6">
 									<H4 id="bring-h">Qué llevar</H4>
-									<Includes
-										includedTitle={false}
-										included={[
-											"Cédula o pasaporte vigente",
-											"Calzado cómodo para caminar",
-											"Abrigo liviano para la noche",
-											"Protector solar y gorro",
-										]}
-									/>
+									<Includes includedTitle={false} included={PACKING} />
 								</Card>
 								<Alert>
 									<Info />

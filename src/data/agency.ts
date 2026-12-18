@@ -106,6 +106,14 @@ const policy: Policy = {
 		"Salimos igual con un plan bajo techo. Si hay alerta meteorológica, reprogramamos sin costo.",
 };
 
+/** What to bring on any trip: on the confirmation page and in the reminder two days before. */
+export const PACKING = [
+	"Cédula o pasaporte vigente",
+	"Calzado cómodo para caminar",
+	"Abrigo liviano para la noche",
+	"Protector solar y gorro",
+];
+
 export const AGENCY: Agency = {
 	id: "wayfare",
 	name: "Wayfare",

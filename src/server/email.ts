@@ -11,7 +11,7 @@ import {
 } from "#/lib/emails";
 import { type BookingView, loadBooking } from "./bookings";
 
-function toMail({
+export function toMail({
 	booking,
 	detail,
 	departure,
@@ -45,7 +45,7 @@ async function addresses() {
 	};
 }
 
-async function send(to: string, mail: Mail) {
+export async function send(to: string, mail: Mail) {
 	const { env } = await import("cloudflare:workers");
 	if (!env.EMAIL) {
 		console.warn(`[email] no EMAIL binding; not sent: ${mail.subject}`);

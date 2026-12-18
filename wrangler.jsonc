@@ -17,6 +17,8 @@
   // Booking emails (Cloudflare Email Sending). AGENCY.email.from must be on a domain set up for
   // sending (`pnpm wrangler email sending enable <domain>`). Local dev only logs them.
   "send_email": [{ "name": "EMAIL" }],
+  // Trip and coupon reminders (src/server/reminders.ts), once a day: 12:00 UTC is 9:00 in Montevideo.
+  "triggers": { "crons": ["0 12 * * *"] },
   // Cloudflare Access in front of /admin: set both in production (see README). Unset, the admin only
   // opens on the local dev server.
   "vars": {
@@ -42,13 +44,16 @@
         }
       ],
       "send_email": [{ "name": "EMAIL" }],
+      "triggers": { "crons": ["0 12 * * *"] },
       // The Access application on wayfare.orbe.studio/admin (Zero Trust > Access controls > Applications).
       "vars": {
         "ACCESS_TEAM_DOMAIN": "cool-sun-d932.cloudflareaccess.com",
         "ACCESS_AUD": "357b4a40b67ddfe3db95388f360ef22e12cecde1bf4336865f9ab4548453e1e2",
         // Sending is enabled for wayfare.orbe.studio (`wrangler email sending list`). Staff notes go to
         // the EMAIL_STAFF secret.
-        "EMAIL_FROM": "reservas@wayfare.orbe.studio"
+        "EMAIL_FROM": "reservas@wayfare.orbe.studio",
+        // For the links in the reminders, which go out without a request to take the address from.
+        "SITE_ORIGIN": "https://wayfare.orbe.studio"
       }
     }
   }
