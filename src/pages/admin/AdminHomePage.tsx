@@ -244,7 +244,7 @@ function ToDo({
 		},
 		waiting && {
 			text: `${plural(waiting, "persona espera", "personas esperan")} un lugar`,
-			hint: "Avisales cuando abras fechas.",
+			hint: "Les llega un email solo cuando hay lugar.",
 			hash: "lista-de-espera",
 		},
 	].filter(Boolean) as { text: string; hint: string; hash?: string }[];

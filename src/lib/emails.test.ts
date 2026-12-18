@@ -7,6 +7,7 @@ import {
 	reminderMail,
 	staffMail,
 	travellerMail,
+	waitlistMail,
 } from "./emails.ts";
 
 const ORIGIN = "https://tours.example";
@@ -132,4 +133,35 @@ test("coupon reminder: the deadline in the agency's time zone", () => {
 	);
 	assert.equal(m.subject, "Tu cupón de la reserva WF-ZK3F vence pronto");
 	assert.match(m.text, /antes del mié 6 ene a las 23:59/);
+});
+
+test("waitlist, one date: links straight to that date", () => {
+	const m = waitlistMail(
+		{ id: "colonia", title: "Colonia y Carmelo" },
+		[{ id: "colonia-3", date: "2027-01-08", endDate: "2027-01-10", spots: 1 }],
+		AGENCY,
+		ORIGIN,
+	);
+	assert.equal(m.subject, "Hay lugar en Colonia y Carmelo: vie 8 ene");
+	assert.match(m.text, /8 – 10 ene: 1 lugar/);
+	assert.match(m.text, /tours\/colonia\?salida=colonia-3#reservar/);
+});
+
+test("waitlist, many dates: the first six, and how many there are", () => {
+	const dates = Array.from({ length: 8 }, (_, i) => ({
+		id: `d${i}`,
+		date: `2027-02-${String(i + 1).padStart(2, "0")}`,
+		endDate: null,
+		spots: 3,
+	}));
+	const m = waitlistMail(
+		{ id: "colonia", title: "Colonia" },
+		dates,
+		AGENCY,
+		ORIGIN,
+	);
+	assert.equal(m.subject, "Hay lugar en Colonia");
+	assert.match(m.text, /Hay 8 fechas con lugar/);
+	assert.equal(m.text.match(/: 3 lugares/g)?.length, 6);
+	assert.match(m.text, /tours\/colonia#reservar/);
 });

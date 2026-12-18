@@ -377,7 +377,8 @@ export const joinWaitlist = createServerFn({ method: "POST" })
 	})
 	.handler(async ({ data }) => {
 		await fromSite();
-		// ponytail: no confirmation email yet (no provider); the agency sees the list in /admin/reservas.
+		// ponytail: no email on joining (they hear when there is room, from waitlist.ts); add one if people
+		// ask whether it worked.
 		const DB = await db();
 		const r = await DB.prepare(WAITLIST_SQL)
 			.bind(

@@ -380,7 +380,7 @@ function Waitlist({ entries }: { entries: WaitlistEntry[] }) {
 			</H2>
 			<p className="text-muted-foreground">
 				{entries.length
-					? "Piden que les avisen cuando se libere un lugar o abras una fecha. Avisales y sacalos de la lista."
+					? "Piden que les avisen cuando se libere un lugar o abras una fecha. Les llega un email solo, una vez por fecha; sacalos de la lista cuando reserven o ya no quieran."
 					: "Nadie está esperando lugar."}
 			</p>
 			{entries.length ? (
@@ -401,6 +401,12 @@ function Waitlist({ entries }: { entries: WaitlistEntry[] }) {
 											: "Cualquier fecha"}
 										, se anotó el {formatDate(w.createdAt.slice(0, 10))}
 									</span>
+									{w.notifiedAt ? (
+										<span className="text-small text-muted-foreground">
+											Avisado por email el{" "}
+											{formatDate(w.notifiedAt.slice(0, 10))}
+										</span>
+									) : null}
 									<span className="text-small text-muted-foreground">
 										{w.email}
 									</span>

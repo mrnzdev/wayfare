@@ -241,6 +241,54 @@ export function reminderMail(
 	};
 }
 
+/** A date with room, for someone on the tour's waitlist. */
+export type OpenDate = {
+	id: string;
+	date: string;
+	endDate: string | null;
+	spots: number;
+};
+
+/** For someone on a tour's waitlist: dates with room they hadn't heard about, soonest first. */
+export function waitlistMail(
+	tour: { id: string; title: string },
+	dates: OpenDate[],
+	agency: Agency,
+	origin: string,
+): Mail {
+	const shown = dates.slice(0, 6);
+	const when = (d: OpenDate) =>
+		d.endDate && d.endDate !== d.date
+			? cap(formatRange(d.date, d.endDate))
+			: cap(formatDate(d.date));
+	const one = dates.length === 1;
+	return {
+		subject: one
+			? `Hay lugar en ${tour.title}: ${formatDate(dates[0].date)}`
+			: `Hay lugar en ${tour.title}`,
+		...layout(agency, {
+			heading: one
+				? `Hay lugar en ${tour.title}`
+				: `Se abrieron fechas en ${tour.title}`,
+			paragraphs: [
+				"Nos pediste que te avisáramos. Los lugares no se guardan: se reservan en orden de llegada.",
+				...(dates.length > shown.length
+					? [`Hay ${dates.length} fechas con lugar; estas son las primeras.`]
+					: []),
+				"Si ya no te interesa, respondé este email y te sacamos de la lista.",
+			],
+			facts: shown.map(
+				(d) => [when(d), plural(d.spots, "lugar", "lugares")] as const,
+			),
+			button: {
+				label: one ? "Reservar esta fecha" : "Ver las fechas",
+				href: `${origin}/tours/${tour.id}${one ? `?salida=${dates[0].id}` : ""}#reservar`,
+			},
+			footer: footer(agency),
+		}),
+	};
+}
+
 /** What the agency's staff get: a new booking (waiting for payment) or a payment. */
 export function staffMail(
 	kind: "received" | "confirmed" | "seatless",
