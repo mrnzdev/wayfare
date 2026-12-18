@@ -12,6 +12,7 @@ import {
 } from "#/lib/agent-files";
 import type { TourContent } from "#/lib/catalog";
 import { loadTours } from "#/server/catalog";
+import { sendReminders } from "#/server/reminders";
 
 const markdown = (body: string, status = 200) =>
 	new Response(body, {
@@ -53,7 +54,7 @@ const ALIASES: Record<string, string> = {
 	"/privacy": "/privacidad",
 };
 
-export default createServerEntry({
+const site = createServerEntry({
 	async fetch(request, opts) {
 		const url = new URL(request.url);
 		const alias = ALIASES[url.pathname.replace(/\/$/, "")];
@@ -84,3 +85,21 @@ export default createServerEntry({
 		return out;
 	},
 });
+
+export default {
+	...site,
+	// The Cron Trigger in wrangler.jsonc, once a day: trip and coupon reminders.
+	scheduled(
+		_controller: unknown,
+		_env: unknown,
+		ctx: { waitUntil(p: Promise<unknown>): void },
+	) {
+		ctx.waitUntil(
+			sendReminders().then(
+				(n) =>
+					console.log(`[reminders] ${n.trips} trips, ${n.coupons} coupons due`),
+				(e) => console.error(`[reminders] failed: ${(e as Error).message}`),
+			),
+		);
+	},
+};

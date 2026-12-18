@@ -108,6 +108,7 @@ scripts/seed.ts             Catálogo de ejemplo → base D1 local
 - **Emails de reserva** (`lib/emails.ts` los escribe, `server/email.ts` los manda con Cloudflare Email Sending): al viajero cuando manda la reserva (código y link para pagar), cuando se paga (punto de encuentro, hasta cuándo cambia gratis) y cuando se cancela; a `AGENCY.email.staff` por cada reserva nueva y cada pago (no cuando el personal mismo marca o cancela). Salen después de la respuesta y un error solo queda en el log: un email nunca frena una reserva ni un pago. Solo se mandan cuando la reserva cambia de verdad, así un webhook repetido no manda dos. Con `pnpm dev` no se envían: se ven en la consola y en `.wrangler/tmp/email/`.
 - **Configurar los emails:** el dominio de `AGENCY.email.from` tiene que estar habilitado para enviar en la cuenta de Cloudflare (`pnpm wrangler email sending enable <dominio>`, que agrega SPF y DKIM al DNS de esa zona). Las respuestas van a `AGENCY.contact.email`. Con el plan gratis de Workers solo se puede mandar a direcciones verificadas de la cuenta; para mandarle a cualquier viajero hace falta Workers Paid.
 - **El sitio** carga el catálogo publicado en cada pedido (loader de `__root`, 1 minuto en caché en el navegador) y muestra solo las salidas desde hoy. Las páginas lo leen con `useCatalog()`; las funciones de búsqueda reciben los tours como parámetro.
+- **Recordatorios:** un Cron Trigger diario (12:00 UTC, 9:00 en Montevideo) manda el email del viaje dos días antes y el aviso del cupón de Abitab/Redpagos que vence en los próximos dos días, una vez por reserva (`booking_emails`). Los enlaces usan `SITE_ORIGIN` (o `https://<AGENCY.domain>`). Para probarlo en local: `curl "localhost:3000/cdn-cgi/handler/scheduled"`.
 - **Producción, la primera vez:** `pnpm wrangler d1 create wayfare`, pegar el id que devuelve en `wrangler.jsonc` y `pnpm wrangler d1 migrations apply DB --remote`. Nunca correr `db:seed` contra producción.
 - **Acceso al panel (Cloudflare Access):** en Zero Trust → Access → Applications, crear una aplicación *Self-hosted* para `<dominio>/admin` con una política que permita los emails del personal de la agencia. Copiar el *Application Audience (AUD) tag* y el dominio del equipo (`<equipo>.cloudflareaccess.com`) a `ACCESS_AUD` y `ACCESS_TEAM_DOMAIN` en `wrangler.jsonc`. El servidor verifica el token de Access en cada pedido del panel (cabecera, o la cookie `CF_Authorization` en las llamadas a server functions) y exige que las escrituras salgan del propio sitio. Sin esas variables, el panel solo abre con `pnpm dev`; un build de producción lo rechaza.
 
@@ -116,19 +117,20 @@ scripts/seed.ts             Catálogo de ejemplo → base D1 local
 `wayfare-staging` es un Worker aparte con su propia base D1 (`env.staging` en `wrangler.jsonc`), con el catálogo de ejemplo, para probar Access y Mercado Pago (credenciales de prueba) antes de producción. Sus páginas piden no ser indexadas.
 
 ```bash
-pnpm deploy:staging       # build de staging + deploy a https://wayfare-staging.<subdominio>.workers.dev
+pnpm deploy:staging       # build de staging + deploy a https://wayfare.orbe.studio
 pnpm db:migrate:staging   # migraciones en la base de staging
 pnpm db:seed:staging      # catálogo de ejemplo en la base de staging (borra lo que haya de la agencia)
 ```
 
 Los comandos de base de datos nombran `--config wrangler.jsonc --env staging`: después de un build, wrangler sigue la configuración de ese build, y así nunca apuntan a producción por accidente. `db:seed` no tiene opción para producción.
 
-- **Access:** aplicación *Self-hosted* para el dominio de staging con ruta `admin`; su AUD y el dominio del equipo van en `env.staging.vars`.
+- **Dominio:** `wayfare.orbe.studio` (también responde en `workers.dev`). Hace falta un dominio propio para que Access cubra solo `/admin`: en `workers.dev` cubre todo el sitio, incluidos los avisos de Mercado Pago.
+- **Access:** aplicación *Self-hosted* para `wayfare.orbe.studio` con ruta `admin`; su AUD y el dominio del equipo van en `env.staging.vars`.
+- **Emails:** salen de `reservas@wayfare.orbe.studio` (`EMAIL_FROM`); las notas al personal van al secreto `EMAIL_STAFF` (`pnpm wrangler secret put EMAIL_STAFF --env staging`). Con el plan gratis de Workers solo llegan a direcciones verificadas en *Email Routing → Destination Addresses*.
 - **Mercado Pago:** credenciales de prueba como secretos de staging (`pnpm wrangler secret put MP_ACCESS_TOKEN --env staging --config wrangler.jsonc`, y lo mismo con `MP_WEBHOOK_SECRET`), y el webhook del modo de prueba apuntando a `https://<staging>/api/pagos/mercadopago`.
 
 ## Pendiente
 
-- Recordatorio por email antes de que venza un cupón de Abitab/Redpagos, y la víspera del viaje (necesitan un Cron Trigger).
 - Reintegros: hoy se hacen en Mercado Pago a mano (cuando llega el aviso, la reserva queda cancelada). Si un pago se aprueba después de que venció la reserva y ya no había lugar, la salida queda con más reservas que capacidad: se ve en el panel.
 - Varias agencias: cada una con su cuenta de Mercado Pago (OAuth de Mercado Pago en lugar de un token por variable).
 - «Mis viajes» recuerda reservas por dispositivo (localStorage). Con emails, mandar un enlace de acceso para verlas en cualquier lado.

@@ -11,6 +11,8 @@ declare module "cloudflare:workers" {
 		MP_ACCESS_TOKEN?: string;
 		/** Mercado Pago's webhook signing secret (secret: `wrangler secret put MP_WEBHOOK_SECRET`). */
 		MP_WEBHOOK_SECRET?: string;
+		/** The site's address (https://…) for links in emails sent without a request (the reminders). Unset: AGENCY.domain. */
+		SITE_ORIGIN?: string;
 		/** Sender for booking emails, on a domain set up for sending. Unset: AGENCY.email.from. */
 		EMAIL_FROM?: string;
 		/** Where staff notes go (secret, to keep the address out of the repo). Unset: AGENCY.email.staff. */

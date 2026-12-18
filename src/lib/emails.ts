@@ -7,7 +7,7 @@ import {
 	formatRange,
 	plural,
 } from "../components/wayfare/lib.ts";
-import type { Agency } from "../data/agency.ts";
+import { type Agency, PACKING } from "../data/agency.ts";
 
 /** A booking as the emails need it. */
 export type BookingMail = {
@@ -182,6 +182,60 @@ export function travellerMail(
 				"Si es un error o querés otra fecha, respondé este email y lo resolvemos.",
 			],
 			facts: facts(b),
+			footer: footer(agency),
+		}),
+	};
+}
+
+/**
+ * The daily reminders: the trip two days before (meeting point, what to bring), or a cash coupon
+ * about to expire (`couponExpires`, ISO).
+ */
+export function reminderMail(
+	kind: "trip" | "coupon",
+	b: BookingMail,
+	agency: Agency,
+	origin: string,
+	couponExpires = "",
+): Mail {
+	const first = b.name.trim().split(/\s+/)[0] || "";
+	const hello = first ? `Hola ${first},` : "Hola,";
+	const page = `${origin}/confirmacion?reserva=${b.id}`;
+	if (kind === "trip")
+		return {
+			subject: `Nos vemos el ${formatDate(b.date)}: ${b.tourTitle}`,
+			...layout(agency, {
+				heading: `${hello} ¡nos vemos el ${formatDate(b.date)}!`,
+				paragraphs: [
+					`Punto de encuentro: ${b.meeting.title}. ${b.meeting.text}`,
+					`Qué llevar: ${PACKING.join(", ").toLowerCase()}.`,
+					"Si te surge algo a último momento, avisanos cuanto antes.",
+				],
+				facts: facts(b),
+				button: { label: "Ver mi reserva", href: page },
+				footer: footer(agency),
+			}),
+		};
+	// The deadline as the site says dates ("mié 6 ene"), in the agency's time zone.
+	const at = new Date(couponExpires);
+	const day = at.toLocaleDateString("sv", { timeZone: agency.timeZone });
+	const hour = at.toLocaleTimeString("es-UY", {
+		hour: "2-digit",
+		minute: "2-digit",
+		hourCycle: "h23",
+		timeZone: agency.timeZone,
+	});
+	const when = `${formatDate(day)} a las ${hour}`;
+	return {
+		subject: `Tu cupón de la reserva ${b.code} vence pronto`,
+		...layout(agency, {
+			heading: `${hello} falta pagar tu cupón`,
+			paragraphs: [
+				`Pagalo en Abitab o Redpagos antes del ${when}. Si vence, los lugares se liberan para otras personas.`,
+				"Si ya lo pagaste, ignorá este email: en un rato te llega la confirmación.",
+			],
+			facts: facts(b),
+			button: { label: "Ver mi cupón", href: page },
 			footer: footer(agency),
 		}),
 	};
