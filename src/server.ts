@@ -97,7 +97,9 @@ export default {
 		ctx.waitUntil(
 			sendReminders().then(
 				(n) =>
-					console.log(`[reminders] ${n.trips} trips, ${n.coupons} coupons due`),
+					console.log(
+						`[reminders] ${n.trips} trips, ${n.coupons} coupons due; waitlist told: ${n.waitlist}`,
+					),
 				(e) => console.error(`[reminders] failed: ${(e as Error).message}`),
 			),
 		);

@@ -21,6 +21,7 @@ import {
 	today,
 } from "./catalog";
 import { emailBooking } from "./email";
+import { notifyWaitlistLater } from "./waitlist";
 
 /**
  * The signed-in staff member, or an error. With Cloudflare Access configured, its token must verify;
@@ -202,6 +203,8 @@ export const saveDeparture = createServerFn({ method: "POST" })
 					.run();
 		if (r.meta.changes !== 1)
 			return { ok: false, errors: { id: "Esa salida ya no existe." } };
+		// A new date, more seats, or reopened: whoever is waiting hears now.
+		await notifyWaitlistLater(d.tourId);
 		return { ok: true, id };
 	});
 
@@ -276,6 +279,7 @@ export const addWeekly = createServerFn({ method: "POST" })
 				),
 			),
 		);
+		await notifyWaitlistLater(d.tourId);
 		return { ok: true, id: d.tourId, count: dates.length };
 	});
 
@@ -372,6 +376,8 @@ export const setBookingStatus = createServerFn({ method: "POST" })
 		if (r.meta.changes !== 1) return { ok: false };
 		// Staff did it: only the traveller hears about it.
 		await emailBooking(data.id, data.status, { staff: false });
+		// Cancelled: its seats are free, maybe for someone waiting.
+		if (data.status === "cancelled") await notifyWaitlistLater();
 		return { ok: true };
 	});
 
@@ -383,6 +389,8 @@ export type WaitlistEntry = {
 	/** "2027-01"…; empty means any month. */
 	months: string[];
 	createdAt: string;
+	/** When they were last emailed about a date with room. */
+	notifiedAt: string | null;
 };
 
 /** Everyone waiting for a seat, by tour, oldest first (first to sign up, first to hear). */
@@ -391,7 +399,10 @@ export const adminWaitlist = createServerFn().handler(
 		await requireAdmin(false);
 		const { results } = await (await db())
 			.prepare(
-				`SELECT w.*, json_extract(t.data, '$.title') AS tour_title FROM waitlist w
+				`SELECT w.*, json_extract(t.data, '$.title') AS tour_title,
+				 (SELECT max(n.sent_at) FROM waitlist_notices n WHERE n.agency_id = w.agency_id
+				   AND n.tour_id = w.tour_id AND n.email = w.email) AS notified_at
+				 FROM waitlist w
 				 JOIN tours t ON t.agency_id = w.agency_id AND t.id = w.tour_id
 				 WHERE w.agency_id = ? ORDER BY tour_title, w.created_at LIMIT 1000`,
 			)
@@ -404,6 +415,7 @@ export const adminWaitlist = createServerFn().handler(
 			whatsapp: r.whatsapp ? String(r.whatsapp) : null,
 			months: JSON.parse(String(r.months)) as string[],
 			createdAt: String(r.created_at),
+			notifiedAt: r.notified_at ? String(r.notified_at) : null,
 		}));
 	},
 );

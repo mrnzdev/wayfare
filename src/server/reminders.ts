@@ -6,6 +6,7 @@ import { reminderMail } from "#/lib/emails";
 import { loadBooking } from "./bookings";
 import { db } from "./catalog";
 import { send, toMail } from "./email";
+import { notifyWaitlist } from "./waitlist";
 
 const DAY = 86_400_000;
 
@@ -61,5 +62,7 @@ export async function sendReminders(now = new Date()) {
 			reminderMail(r.kind, mail, AGENCY, origin, r.expires),
 		);
 	}
-	return { trips: trips.length, coupons: coupons.length };
+	// Seats freed since yesterday (expired holds, cancellations) reach the waitlist here.
+	const waitlist = await notifyWaitlist({ origin });
+	return { trips: trips.length, coupons: coupons.length, waitlist };
 }
