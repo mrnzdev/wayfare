@@ -36,6 +36,15 @@ function toMail({
 	};
 }
 
+/** Each environment can send from its own domain and notify its own staff (staging: a test inbox). */
+async function addresses() {
+	const { env } = await import("cloudflare:workers");
+	return {
+		from: env.EMAIL_FROM || AGENCY.email.from,
+		staff: env.EMAIL_STAFF || AGENCY.email.staff,
+	};
+}
+
 async function send(to: string, mail: Mail) {
 	const { env } = await import("cloudflare:workers");
 	if (!env.EMAIL) {
@@ -44,7 +53,7 @@ async function send(to: string, mail: Mail) {
 	}
 	try {
 		await env.EMAIL.send({
-			from: { email: AGENCY.email.from, name: AGENCY.name },
+			from: { email: (await addresses()).from, name: AGENCY.name },
 			to,
 			replyTo: AGENCY.contact.email,
 			subject: mail.subject,
@@ -73,11 +82,10 @@ export const emailBooking = createServerOnlyFn(
 		opts: { staff: boolean } = { staff: true },
 	) =>
 		later(id, async (b, origin) => {
+			const { staff } = await addresses();
 			const sends = [send(b.email, travellerMail(kind, b, AGENCY, origin))];
-			if (kind !== "cancelled" && opts.staff && AGENCY.email.staff)
-				sends.push(
-					send(AGENCY.email.staff, staffMail(kind, b, AGENCY, origin)),
-				);
+			if (kind !== "cancelled" && opts.staff && staff)
+				sends.push(send(staff, staffMail(kind, b, AGENCY, origin)));
 			await Promise.all(sends);
 		}),
 );
@@ -86,14 +94,12 @@ export const emailBooking = createServerOnlyFn(
 export const emailSeatless = createServerOnlyFn(
 	async (id: string, paymentId: string) =>
 		later(id, async (b, origin) => {
-			if (!AGENCY.email.staff)
+			const { staff } = await addresses();
+			if (!staff)
 				throw new Error(
 					`paid ${paymentId} without seats; no staff email to tell`,
 				);
-			await send(
-				AGENCY.email.staff,
-				staffMail("seatless", b, AGENCY, origin, paymentId),
-			);
+			await send(staff, staffMail("seatless", b, AGENCY, origin, paymentId));
 		}),
 );
 
