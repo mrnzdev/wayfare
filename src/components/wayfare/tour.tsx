@@ -126,7 +126,7 @@ function Rating({ rating, reviews }: { rating?: string; reviews?: number }) {
 		<span
 			className="inline-flex shrink-0 items-center gap-1 text-small font-semibold tabular-nums"
 			role="img"
-			aria-label={`${decimal(rating)} de 5${reviews ? `, ${reviews} opiniones` : ""}`}
+			aria-label={`${decimal(rating)} de 5${reviews ? `, ${plural(reviews, "opinión", "opiniones")}` : ""}`}
 		>
 			<Star className="size-3.5 fill-current stroke-none" aria-hidden />
 			{decimal(rating)}

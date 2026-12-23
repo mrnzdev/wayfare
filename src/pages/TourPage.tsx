@@ -58,6 +58,7 @@ import {
 	Includes,
 	Itinerary,
 	mapsHref,
+	plural,
 	type Reservation,
 	ReviewCard,
 	RouteArt,
@@ -501,13 +502,13 @@ export default function TourPage({
 											{t.rating.replace(".", ",")}
 										</b>
 										<span className="text-muted-foreground">
-											de 5 · {t.reviews} opiniones
+											de 5 · {plural(t.reviews, "opinión", "opiniones")}
 										</span>
 									</p>
 								</div>
 								<Grid two>
 									{detail.reviews.map((r) => (
-										<ReviewCard key={r.name} {...r} />
+										<ReviewCard key={`${r.name} ${r.quote}`} {...r} />
 									))}
 								</Grid>
 								{/* Say what is shown, so "128 opiniones" doesn't read as a missing list.
@@ -518,24 +519,21 @@ export default function TourPage({
 										opiniones de viajeros de este tour.
 									</p>
 								) : null}
-								<section
-									aria-labelledby="faq-h"
-									className="flex flex-col gap-6"
-								>
-									<H3 id="faq-h">Preguntas frecuentes</H3>
-									<Accordion>
-										{detail.faq.map((q) => (
-											<AccordionItem key={q.title} value={q.title}>
-												<AccordionTrigger>{q.title}</AccordionTrigger>
-												<AccordionContent hiddenUntilFound>
-													{q.content}
-												</AccordionContent>
-											</AccordionItem>
-										))}
-									</Accordion>
-								</section>
 							</section>
 						) : null}
+						<section aria-labelledby="faq-h" className="flex flex-col gap-6">
+							<H3 id="faq-h">Preguntas frecuentes</H3>
+							<Accordion>
+								{detail.faq.map((q) => (
+									<AccordionItem key={q.title} value={q.title}>
+										<AccordionTrigger>{q.title}</AccordionTrigger>
+										<AccordionContent hiddenUntilFound>
+											{q.content}
+										</AccordionContent>
+									</AccordionItem>
+								))}
+							</Accordion>
+						</section>
 					</Stack>
 				</Split>
 				{more.length ? (

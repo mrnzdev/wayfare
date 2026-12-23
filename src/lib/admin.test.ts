@@ -97,14 +97,15 @@ test("admin writes only from the site's own pages", () => {
 	assert.ok(!isSameOrigin(req({})), "no origin information: refused");
 });
 
-// What the admin form sends for a tour (its content minus the review list, which isn't edited there).
+// What the admin form sends for a tour (its review list goes as "quotes": "reviews" is the total).
 const form = ({ id, data, content }: (typeof SAMPLE)[number]) => {
-	const { reviews: _, stops, ...editable } = content;
+	const { reviews: quotes, stops, ...editable } = content;
 	return {
 		slug: id,
 		published: true,
 		...data,
 		...editable,
+		quotes,
 		stops: stops.map(({ lat, lng, ...s }) => ({
 			...s,
 			position: `${lat}, ${lng}`,
@@ -116,7 +117,8 @@ test("every sample tour passes the admin's checks", () => {
 	for (const t of SAMPLE) {
 		const r = checkTour(form(t));
 		assert.ok(r.ok, `${t.id}: ${JSON.stringify(!r.ok && r.errors)}`);
-		// Saving without touching the route leaves it as it was.
+		// Saving without touching the route or the reviews leaves them as they were.
+		assert.deepEqual(r.value.content.reviews, t.content.reviews);
 		assert.deepEqual(r.value.content.stops, t.content.stops);
 		assert.deepEqual(
 			JSON.parse(JSON.stringify(r.value.content.itinerary)),
@@ -191,6 +193,28 @@ test("bad tour input is refused field by field", () => {
 		"types",
 	]);
 	assert.equal(checkTour(null).ok, false);
+});
+
+test("reviews: a real quote and name, and a total that covers those shown", () => {
+	const base = form(SAMPLE[0]);
+	const q = { quote: "Volvería mañana.", name: "Ana", rating: 4 };
+	const ok = checkTour({ ...base, reviews: 1, quotes: [q] });
+	assert.ok(ok.ok);
+	assert.deepEqual(ok.value.content.reviews, [{ ...q, origin: "", date: "" }]);
+	assert.ok(checkTour({ ...base, reviews: 0, quotes: [] }).ok);
+
+	const bad = checkTour({
+		...base,
+		reviews: 1,
+		quotes: [q, { quote: "Ok", name: "", rating: 6 }],
+	});
+	assert.ok(!bad.ok);
+	assert.deepEqual(Object.keys(bad.errors).sort(), [
+		"quotes.1.name",
+		"quotes.1.quote",
+		"quotes.1.rating",
+		"reviews",
+	]);
 });
 
 test("departures: valid dates, return after leaving, seats to sell", () => {
