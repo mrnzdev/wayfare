@@ -1,7 +1,8 @@
 // Pieces the panel's pages share: how a group and a payment deadline read, how to reach a
 // traveller, and the confirmation before something that can't be undone.
-import { Mail } from "lucide-react";
-import { useLayoutEffect, useRef } from "react";
+import { Mail, Search } from "lucide-react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { H1 } from "#/components/page";
 import { Button } from "#/components/ui/button";
 import {
 	Dialog,
@@ -11,9 +12,52 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "#/components/ui/dialog";
+import { Input } from "#/components/ui/input";
 import { plural, WhatsAppIcon, waHref } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
 import type { Seats } from "#/lib/manifest";
+
+/** A panel page's title, a line under it, and its main action on the right. */
+export function PageHeader(p: {
+	title: ReactNode;
+	lead?: ReactNode;
+	actions?: ReactNode;
+}) {
+	return (
+		<div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+			<div className="flex min-w-0 flex-1 basis-48 flex-col gap-1">
+				<H1 className="text-h2 text-balance">{p.title}</H1>
+				{p.lead ? <p className="text-muted-foreground">{p.lead}</p> : null}
+			</div>
+			{p.actions}
+		</div>
+	);
+}
+
+export function SearchBox(p: {
+	label: string;
+	placeholder: string;
+	value: string;
+	onChange: (v: string) => void;
+	className?: string;
+}) {
+	return (
+		<div className={`relative max-w-md ${p.className ?? ""}`}>
+			<Search
+				className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
+				aria-hidden
+			/>
+			<Input
+				type="search"
+				aria-label={p.label}
+				placeholder={p.placeholder}
+				value={p.value}
+				onChange={(e) => p.onChange(e.target.value)}
+				className="pl-10"
+			/>
+		</div>
+	);
+}
 
 /** "2 adultos, 1 menor". */
 export const people = (adults: number, children: number) =>

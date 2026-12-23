@@ -2,11 +2,18 @@ import { Link, useRouter } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { H1, Lead } from "#/components/page";
-import { Badge } from "#/components/ui/badge";
 import { Switch } from "#/components/ui/switch";
-import { ButtonLink, cap, formatDate, formatMoney } from "#/components/wayfare";
+import {
+	ButtonLink,
+	cap,
+	formatDate,
+	formatMoney,
+	normalize,
+	plural,
+} from "#/components/wayfare";
+import { PHOTOS } from "#/data/photos";
 import { type AdminTour, setPublished } from "#/server/admin";
+import { PageHeader, SearchBox } from "./parts";
 
 // ponytail: "today" in UTC, like the public catalog.
 const today = () => new Date().toISOString().slice(0, 10);
@@ -14,6 +21,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 export default function AdminToursPage({ tours }: { tours: AdminTour[] }) {
 	const router = useRouter();
 	const [busy, setBusy] = useState<string | null>(null);
+	const [query, setQuery] = useState("");
 	async function publish(id: string, published: boolean) {
 		setBusy(id);
 		try {
@@ -28,90 +36,124 @@ export default function AdminToursPage({ tours }: { tours: AdminTour[] }) {
 			setBusy(null);
 		}
 	}
+	const q = normalize(query.trim());
+	const shown = tours.filter(({ tour: t }) =>
+		normalize(`${t.title} ${t.place} ${t.region}`).includes(q),
+	);
 	return (
 		<>
-			<div className="flex flex-wrap items-end justify-between gap-4">
-				<div className="flex flex-col gap-2">
-					<H1 className="text-h1">Tours</H1>
-					<Lead>
-						Los publicados se ven en el sitio con sus salidas desde hoy. Los
-						borradores, solo acá.
-					</Lead>
-				</div>
-				<ButtonLink href="/admin/tours/nuevo">
-					<Plus data-icon="inline-start" />
-					Nuevo tour
-				</ButtonLink>
-			</div>
+			<PageHeader
+				title="Tours"
+				lead="Los publicados se ven en el sitio; los borradores, solo acá."
+				actions={
+					<ButtonLink href="/admin/tours/nuevo" size="sm">
+						<Plus data-icon="inline-start" />
+						Nuevo tour
+					</ButtonLink>
+				}
+			/>
 			{tours.length ? (
-				<div className="mt-8 overflow-x-auto rounded-lg border">
-					<table className="w-full min-w-[720px] text-left text-small">
-						<thead className="border-b bg-muted/50 text-muted-foreground">
-							<tr>
-								<th className="px-4 py-3 font-medium">Tour</th>
-								<th className="px-4 py-3 font-medium">Desde</th>
-								<th className="px-4 py-3 font-medium">Próxima salida</th>
-								<th className="px-4 py-3 font-medium">Salidas por delante</th>
-								<th className="px-4 py-3 font-medium">En el sitio</th>
-							</tr>
-						</thead>
-						<tbody>
-							{tours.map(({ tour: t, published }) => {
+				<>
+					<SearchBox
+						className="mt-6"
+						label="Buscar tours"
+						placeholder="Nombre o lugar"
+						value={query}
+						onChange={setQuery}
+					/>
+					{shown.length ? (
+						<ul className="mt-4 divide-y overflow-hidden rounded-lg border bg-card">
+							{shown.map(({ tour: t, published }) => {
 								const upcoming = t.departures.filter((d) => d.date >= today());
 								const next = upcoming.find((d) => d.status !== "soldout");
+								const photo = PHOTOS[t.id]?.[0];
 								return (
-									<tr key={t.id} className="border-b last:border-b-0">
-										<td className="px-4 py-3">
+									// The name's link covers the row; the switch sits above it.
+									<li
+										key={t.id}
+										className="relative grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors duration-150 hover:bg-muted/60 md:grid-cols-[3.5rem_minmax(0,1fr)_13rem_8.5rem]"
+									>
+										<span className="row-span-2 size-14 overflow-hidden rounded-md bg-muted md:row-span-1">
+											{photo ? (
+												<img
+													src={photo.thumb}
+													alt=""
+													loading="lazy"
+													className="size-full object-cover"
+												/>
+											) : null}
+										</span>
+										<span className="flex min-w-0 flex-col">
 											<Link
 												to="/admin/tours/$id"
 												params={{ id: t.id }}
-												className="rounded-sm font-semibold text-foreground underline decoration-line-strong underline-offset-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+												className="font-semibold text-foreground no-underline outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
 											>
 												{t.title}
 											</Link>
-											<span className="block text-muted-foreground">
-												{/* The region only when it says more than the place ("Rocha · Rocha"). */}
+											<span className="text-small text-muted-foreground">
+												{/* The region only when it says more than the place ("Rocha, Rocha"). */}
 												{t.place === t.region
 													? t.place
-													: `${t.place} · ${t.region}`}
+													: `${t.place}, ${t.region}`}
+												,{" "}
+												<span className="whitespace-nowrap">
+													desde {formatMoney(t.price)}
+												</span>
 											</span>
-										</td>
-										<td className="px-4 py-3 tabular-nums">
-											{formatMoney(t.price)}
-										</td>
-										<td className="px-4 py-3">
+										</span>
+										<span className="flex flex-col text-small max-md:col-span-2 max-md:col-start-2">
 											{next ? (
-												cap(formatDate(next.date))
+												<>
+													<span>
+														<span className="md:hidden">Próxima: </span>
+														{cap(formatDate(next.date))}
+													</span>
+													<span className="text-muted-foreground max-md:hidden">
+														{plural(
+															upcoming.length,
+															"salida por delante",
+															"salidas por delante",
+														)}
+													</span>
+												</>
 											) : (
-												<span className="text-muted-foreground">
+												// Published with nothing to book is a dead end on the site.
+												<span
+													className={
+														published
+															? "font-medium text-danger"
+															: "text-muted-foreground"
+													}
+												>
 													Sin fechas abiertas
 												</span>
 											)}
-										</td>
-										<td className="px-4 py-3 tabular-nums">
-											{upcoming.length}
-										</td>
-										<td className="px-4 py-3">
-											<div className="flex items-center gap-3">
-												<Switch
-													checked={published}
-													disabled={busy === t.id}
-													onCheckedChange={(v) => publish(t.id, v)}
-													aria-label={`${t.title}: publicado en el sitio`}
-												/>
-												{published ? (
-													<Badge variant="lagoon">Publicado</Badge>
-												) : (
-													<Badge variant="outline">Borrador</Badge>
-												)}
-											</div>
-										</td>
-									</tr>
+										</span>
+										<span className="z-1 flex items-center gap-3 max-md:col-start-3 max-md:row-start-1">
+											<Switch
+												checked={published}
+												disabled={busy === t.id}
+												onCheckedChange={(v) => publish(t.id, v)}
+												aria-label={`${t.title}: publicado en el sitio`}
+											/>
+											<span
+												aria-hidden
+												className={`text-small max-md:hidden ${published ? "" : "text-muted-foreground"}`}
+											>
+												{published ? "Publicado" : "Borrador"}
+											</span>
+										</span>
+									</li>
 								);
 							})}
-						</tbody>
-					</table>
-				</div>
+						</ul>
+					) : (
+						<p className="mt-4 rounded-lg border border-dashed p-8 text-center text-muted-foreground">
+							Ningún tour coincide con «{query.trim()}».
+						</p>
+					)}
+				</>
 			) : (
 				<p className="mt-8 rounded-lg border border-dashed p-8 text-center text-muted-foreground">
 					Todavía no hay tours. Empezá por «Nuevo tour».

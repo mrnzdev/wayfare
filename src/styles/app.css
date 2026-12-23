@@ -186,6 +186,15 @@
 	}
 }
 
+/* The admin panel has tabs along the bottom below desktop: toasts show above them. Sonner sets these
+   inline, so only !important wins. */
+@media (max-width: 1023.98px) {
+	body:has(nav[aria-label="Panel"]) [data-sonner-toaster] {
+		--offset-bottom: calc(5rem + env(safe-area-inset-bottom)) !important;
+		--mobile-offset-bottom: calc(5rem + env(safe-area-inset-bottom)) !important;
+	}
+}
+
 /* MapLibre chrome in the Wayfare skin: the popup is just our card, attribution is a small pill.
    Unlayered on purpose: maplibre-gl.css is unlayered, so layered rules would always lose to it. */
 /* Above the price pins (markers use z-index 1–3). */

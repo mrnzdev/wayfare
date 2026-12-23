@@ -4,13 +4,11 @@ import {
 	useNavigate,
 	useRouter,
 } from "@tanstack/react-router";
-import { ArrowLeft, ExternalLink, Trash2 } from "lucide-react";
+import { ArrowLeft, ExternalLink, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { toast } from "sonner";
-import { H1, H3 } from "#/components/page";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
-import { Card } from "#/components/ui/card";
 import {
 	Field,
 	FieldDescription,
@@ -45,7 +43,18 @@ import {
 	saveDeparture,
 	saveTour,
 } from "#/server/admin";
-import { Confirm, Legend, SeatStrip } from "./parts";
+import { Confirm, Legend, PageHeader, SeatStrip } from "./parts";
+
+/** What the page is split into. Departures come first: they change every week, the rest rarely. */
+export const TABS = [
+	{ value: "salidas", label: "Salidas" },
+	{ value: "datos", label: "Datos" },
+	{ value: "pagina", label: "Página" },
+] as const;
+export type Tab = (typeof TABS)[number]["value"];
+// The fields on "Página"; a save that fails opens the tab where the problem is.
+const onPage = (field: string) =>
+	/^(intro|included|excluded|meeting)/.test(field);
 
 const TONE_LABELS = {
 	brand: "Marca",
@@ -99,6 +108,31 @@ function SwitchRow(p: {
 			</div>
 			<Switch id={id} checked={p.checked} onCheckedChange={p.onChange} />
 		</Field>
+	);
+}
+
+/** A group of fields: what it's about on the left, the fields on the right (stacked below desktop). */
+function Group(p: { title: string; hint?: string; children: ReactNode }) {
+	const id = useId();
+	return (
+		<section
+			aria-labelledby={id}
+			className="grid gap-x-10 gap-y-5 border-t py-8 first:border-t-0 first:pt-0 lg:grid-cols-[14rem_minmax(0,1fr)]"
+		>
+			<div className="flex flex-col gap-1">
+				<h2 id={id} className="font-semibold">
+					{p.title}
+				</h2>
+				{p.hint ? (
+					<p className="max-w-prose text-small text-muted-foreground">
+						{p.hint}
+					</p>
+				) : null}
+			</div>
+			<div className="grid min-w-0 grid-cols-2 items-start gap-x-4 gap-y-5">
+				{p.children}
+			</div>
+		</section>
 	);
 }
 
@@ -156,8 +190,10 @@ function formFrom(detail: AdminTourDetail | null) {
 
 export default function AdminTourPage({
 	detail,
+	tab,
 }: {
 	detail: AdminTourDetail | null;
+	tab: Tab;
 }) {
 	const navigate = useNavigate();
 	const router = useRouter();
@@ -166,9 +202,17 @@ export default function AdminTourPage({
 	// What's stored, to tell whether there's anything to save (and to discard back to).
 	const [saved, setSaved] = useState(v);
 	const dirty = JSON.stringify(v) !== JSON.stringify(saved);
+	// Which tab the unsaved edits are on (the first one, when both have some).
+	const changed: Tab = (Object.keys(v) as (keyof typeof v)[]).some(
+		(k) => !onPage(k) && JSON.stringify(v[k]) !== JSON.stringify(saved[k]),
+	)
+		? "datos"
+		: "pagina";
 	const leaving = useRef(false);
 	const blocker = useBlocker({
-		shouldBlockFn: () => dirty && !leaving.current,
+		// Changing tabs stays on this page and keeps the edits: only leaving asks.
+		shouldBlockFn: ({ current, next }) =>
+			dirty && !leaving.current && current.pathname !== next.pathname,
 		enableBeforeUnload: () => dirty && !leaving.current,
 		withResolver: true,
 	});
@@ -196,6 +240,16 @@ export default function AdminTourPage({
 		if (!r.ok) {
 			setErrors(r.errors);
 			toast.error("Revisá los campos marcados.");
+			// Open the tab that has the problem, unless this one has some too.
+			const fields = Object.keys(r.errors);
+			const here = fields.some((f) => onPage(f) === (tab === "pagina"));
+			if (!creating && !here)
+				await navigate({
+					to: "/admin/tours/$id",
+					params: { id: detail.tour.id },
+					search: { ver: onPage(fields[0]) ? "pagina" : "datos" },
+					replace: true,
+				});
 			// Bring the first problem into view.
 			requestAnimationFrame(() =>
 				document.querySelector<HTMLElement>("[aria-invalid=true]")?.focus(),
@@ -222,33 +276,76 @@ export default function AdminTourPage({
 				<ArrowLeft className="size-4" aria-hidden />
 				Tours
 			</Link>
-			<div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-				<H1 className="text-h1">
-					{creating ? "Nuevo tour" : detail.tour.title}
-				</H1>
-				{detail?.published ? (
-					<a
-						href={`/tours/${detail.tour.id}`}
-						target="_blank"
-						rel="noopener noreferrer"
-						className="inline-flex items-center gap-1 rounded-sm text-small font-semibold text-foreground underline decoration-line-strong underline-offset-3"
-					>
-						Ver en el sitio
-						<ExternalLink className="size-4" aria-hidden />
-					</a>
-				) : null}
+			<div className="mt-3">
+				<PageHeader
+					title={creating ? "Nuevo tour" : detail.tour.title}
+					lead={
+						creating
+							? "Completá los datos. Las salidas se agregan después de crearlo."
+							: detail.published
+								? "Publicado en el sitio."
+								: "Borrador: solo se ve acá."
+					}
+					actions={
+						detail?.published ? (
+							<Button
+								variant="outline"
+								size="sm"
+								nativeButton={false}
+								render={
+									<a
+										href={`/tours/${detail.tour.id}`}
+										target="_blank"
+										rel="noopener noreferrer"
+									/>
+								}
+							>
+								Ver en el sitio
+								<ExternalLink data-icon="inline-end" />
+							</Button>
+						) : null
+					}
+				/>
 			</div>
+			{detail ? (
+				<nav
+					aria-label="Secciones del tour"
+					className="mt-5 flex gap-6 border-b"
+				>
+					{TABS.map((t) => (
+						<Link
+							key={t.value}
+							to="/admin/tours/$id"
+							params={{ id: detail.tour.id }}
+							search={t.value === "salidas" ? {} : { ver: t.value }}
+							replace
+							resetScroll={false}
+							aria-current={tab === t.value ? "page" : undefined}
+							data-on={tab === t.value || undefined}
+							className="-mb-px inline-flex h-control-md items-center gap-2 border-b-2 border-transparent font-medium text-muted-foreground no-underline transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring data-on:border-foreground data-on:font-semibold data-on:text-foreground"
+						>
+							{t.label}
+							{dirty && t.value === changed ? (
+								<span className="size-2 rounded-full bg-brand">
+									<span className="sr-only">con cambios sin guardar</span>
+								</span>
+							) : null}
+						</Link>
+					))}
+				</nav>
+			) : null}
 
 			<form
 				method="post"
 				onSubmit={save}
 				noValidate
-				className="mt-8 flex flex-col gap-8"
+				hidden={tab === "salidas"}
+				className="mt-8"
 			>
-				<Card className="gap-6 px-6">
-					<H3 className="text-h3">Datos</H3>
-					<div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-						<F label="Nombre" error={errors.title} className="md:col-span-2">
+				{/* Both stay mounted: what's typed in one is still there after looking at the other. */}
+				<div hidden={!creating && tab !== "datos"}>
+					<Group title="Lo básico" hint="Cómo se llama y quién lo encuentra.">
+						<F label="Nombre" error={errors.title} className="col-span-2">
 							{(id, d) => (
 								<Input
 									id={id}
@@ -264,37 +361,84 @@ export default function AdminTourPage({
 								/>
 							)}
 						</F>
+						{creating ? (
+							<F
+								label="Dirección en el sitio"
+								error={errors.slug}
+								hint={`/tours/${v.slug || "…"}. No se puede cambiar después: los links la usan.`}
+								className="col-span-2"
+							>
+								{(id, d) => (
+									<Input
+										id={id}
+										aria-describedby={d}
+										aria-invalid={!!errors.slug || undefined}
+										value={v.slug}
+										onChange={(e) => {
+											setSlugTouched(true);
+											set({ slug: e.target.value });
+										}}
+									/>
+								)}
+							</F>
+						) : (
+							<p className="col-span-2 text-small text-muted-foreground">
+								Dirección en el sitio:{" "}
+								<span className="font-mono text-foreground">
+									/tours/{v.slug}
+								</span>
+							</p>
+						)}
+						<Field data-invalid={!!errors.types} className="col-span-2">
+							<FieldLabel>Tipo de experiencia</FieldLabel>
+							<ToggleGroup
+								variant="chip"
+								multiple
+								aria-label="Tipo de experiencia"
+								className="flex-wrap"
+								value={v.types}
+								onValueChange={(x) => set({ types: x as string[] })}
+							>
+								{TYPES.map((o) => (
+									<ToggleGroupItem key={o.value} value={o.value}>
+										{o.label}
+									</ToggleGroupItem>
+								))}
+							</ToggleGroup>
+							{errors.types ? <FieldError>{errors.types}</FieldError> : null}
+						</Field>
 						<F
-							label="Dirección en el sitio"
-							error={errors.slug}
-							hint={
-								creating
-									? `/tours/${v.slug || "…"}. No se puede cambiar después: los links la usan.`
-									: "Fija: los links y las salidas la usan."
-							}
-							className="md:col-span-2"
+							label="Palabras clave"
+							error={errors.keywords}
+							className="col-span-2"
+							hint="Otros nombres por los que la buscan (Carmelo, bodegas…)."
 						>
 							{(id, d) => (
 								<Input
 									id={id}
 									aria-describedby={d}
-									aria-invalid={!!errors.slug || undefined}
-									value={v.slug}
-									readOnly={!creating}
-									onChange={(e) => {
-										setSlugTouched(true);
-										set({ slug: e.target.value });
-									}}
+									aria-invalid={!!errors.keywords || undefined}
+									{...text("keywords")}
 								/>
 							)}
 						</F>
+					</Group>
+					<Group
+						title="Dónde"
+						hint="Ubica el tour en la búsqueda y en el mapa."
+					>
 						{(
 							[
 								["place", "Lugar", "Cabo Polonio"],
 								["region", "Región", "Rocha"],
 							] as const
 						).map(([k, label, ph]) => (
-							<F key={k} label={label} error={errors[k]}>
+							<F
+								key={k}
+								label={label}
+								error={errors[k]}
+								className="max-sm:col-span-2"
+							>
 								{(id, d) => (
 									<Input
 										id={id}
@@ -309,6 +453,7 @@ export default function AdminTourPage({
 						<F
 							label="Coordenadas"
 							error={errors.coords}
+							className="max-sm:col-span-2"
 							hint="Para el mapa, como 34.47° S 57.84° W."
 						>
 							{(id, d) => (
@@ -320,28 +465,17 @@ export default function AdminTourPage({
 								/>
 							)}
 						</F>
-						<F
-							label="Palabras clave"
-							error={errors.keywords}
-							hint="Otros nombres por los que la buscan (Carmelo, bodegas…)."
-						>
-							{(id, d) => (
-								<Input
-									id={id}
-									aria-describedby={d}
-									aria-invalid={!!errors.keywords || undefined}
-									{...text("keywords")}
-								/>
-							)}
-						</F>
+					</Group>
+					<Group
+						title="Precio y grupo"
+						hint="Cada salida nueva arranca con este precio y estos lugares; después se pueden cambiar en la salida."
+					>
 						{(
 							[
 								["days", "Días"],
 								["groupSize", "Grupo máximo"],
 								["price", "Precio desde ($ por persona)"],
 								["childPrice", "Precio menores ($)"],
-								["rating", "Puntuación (0 a 5)"],
-								["reviews", "Cantidad de opiniones"],
 							] as const
 						).map(([k, label]) => (
 							<F key={k} label={label} error={errors[k]}>
@@ -350,7 +484,7 @@ export default function AdminTourPage({
 										id={id}
 										aria-describedby={d}
 										aria-invalid={!!errors[k] || undefined}
-										inputMode={k === "rating" ? "decimal" : "numeric"}
+										inputMode="numeric"
 										{...text(k)}
 									/>
 								)}
@@ -376,6 +510,50 @@ export default function AdminTourPage({
 								</Select>
 							)}
 						</F>
+					</Group>
+					<Group title="En el sitio" hint="Si se ve, y cómo se ve su tarjeta.">
+						<div className="col-span-2 flex flex-col gap-5">
+							{(
+								[
+									[
+										"published",
+										"Publicado",
+										"Se ve en el sitio, con sus salidas desde hoy.",
+									],
+									[
+										"isNew",
+										"Nueva ruta",
+										"Muestra la etiqueta «Nueva ruta» en la tarjeta.",
+									],
+								] as const
+							).map(([k, label, hint]) => (
+								<SwitchRow
+									key={k}
+									label={label}
+									hint={hint}
+									checked={v[k]}
+									onChange={(x) => set({ [k]: x })}
+								/>
+							))}
+						</div>
+						{(
+							[
+								["rating", "Puntuación (0 a 5)"],
+								["reviews", "Cantidad de opiniones"],
+							] as const
+						).map(([k, label]) => (
+							<F key={k} label={label} error={errors[k]}>
+								{(id, d) => (
+									<Input
+										id={id}
+										aria-describedby={d}
+										aria-invalid={!!errors[k] || undefined}
+										inputMode={k === "rating" ? "decimal" : "numeric"}
+										{...text(k)}
+									/>
+								)}
+							</F>
+						))}
 						<F label="Color de fondo de la foto" error={errors.tone}>
 							{(id) => (
 								<Select
@@ -399,65 +577,29 @@ export default function AdminTourPage({
 								</Select>
 							)}
 						</F>
-					</div>
-					<Field data-invalid={!!errors.types}>
-						<FieldLabel>Tipo de experiencia</FieldLabel>
-						<ToggleGroup
-							variant="chip"
-							multiple
-							aria-label="Tipo de experiencia"
-							className="flex-wrap"
-							value={v.types}
-							onValueChange={(x) => set({ types: x as string[] })}
-						>
-							{TYPES.map((o) => (
-								<ToggleGroupItem key={o.value} value={o.value}>
-									{o.label}
-								</ToggleGroupItem>
-							))}
-						</ToggleGroup>
-						{errors.types ? <FieldError>{errors.types}</FieldError> : null}
-					</Field>
-					<div className="flex flex-col gap-4 border-t pt-6">
-						{(
-							[
-								[
-									"published",
-									"Publicado",
-									"Se ve en el sitio, con sus salidas desde hoy.",
-								],
-								[
-									"isNew",
-									"Nueva ruta",
-									"Muestra la etiqueta «Nueva ruta» en la tarjeta.",
-								],
-							] as const
-						).map(([k, label, hint]) => (
-							<SwitchRow
-								key={k}
-								label={label}
-								hint={hint}
-								checked={v[k]}
-								onChange={(x) => set({ [k]: x })}
-							/>
-						))}
-					</div>
-				</Card>
-
-				<Card className="gap-6 px-6">
-					<H3 className="text-h3">Página del tour</H3>
-					<F label="Introducción" error={errors.intro}>
-						{(id, d) => (
-							<Textarea
-								id={id}
-								rows={4}
-								aria-describedby={d}
-								aria-invalid={!!errors.intro || undefined}
-								{...text("intro")}
-							/>
-						)}
-					</F>
-					<div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+					</Group>
+				</div>
+				<div
+					hidden={!creating && tab !== "pagina"}
+					className={creating ? "border-t pt-8" : undefined}
+				>
+					<Group
+						title="Presentación"
+						hint="Lo primero que se lee en la página del tour."
+					>
+						<F label="Introducción" error={errors.intro} className="col-span-2">
+							{(id, d) => (
+								<Textarea
+									id={id}
+									rows={4}
+									aria-describedby={d}
+									aria-invalid={!!errors.intro || undefined}
+									{...text("intro")}
+								/>
+							)}
+						</F>
+					</Group>
+					<Group title="Qué incluye" hint="Aclara dudas antes de reservar.">
 						{(
 							[
 								["included", "Qué incluye"],
@@ -469,6 +611,7 @@ export default function AdminTourPage({
 								label={label}
 								error={errors[k]}
 								hint="Una cosa por línea."
+								className="max-md:col-span-2"
 							>
 								{(id, d) => (
 									<Textarea
@@ -481,8 +624,11 @@ export default function AdminTourPage({
 								)}
 							</F>
 						))}
-					</div>
-					<div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+					</Group>
+					<Group
+						title="Encuentro"
+						hint="También va en el email de confirmación."
+					>
 						{(
 							[
 								[
@@ -502,7 +648,7 @@ export default function AdminTourPage({
 								key={k}
 								label={label}
 								error={errors[`meeting.${k}`]}
-								className={k === "text" ? "md:col-span-2" : undefined}
+								className={k === "text" ? "col-span-2" : "max-md:col-span-2"}
 							>
 								{(id, d) => (
 									<Input
@@ -518,47 +664,28 @@ export default function AdminTourPage({
 								)}
 							</F>
 						))}
-					</div>
-					<p className="text-small text-muted-foreground">
+					</Group>
+					<p className="border-t pt-6 text-small text-muted-foreground">
 						El recorrido, el itinerario y las opiniones todavía se cargan
 						aparte.
 					</p>
-				</Card>
+				</div>
 
-				{/* Stays in view while editing: what's unsaved, and the way to save it. */}
-				<div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-card p-2 pl-5 shadow-lift">
-					<span
-						className="flex flex-1 items-center gap-2 text-small text-muted-foreground"
-						aria-live="polite"
-					>
-						{/* Keyed, so each status fades in as it replaces the last. */}
-						{creating ? (
-							"Las salidas se agregan después de crearlo."
-						) : dirty ? (
-							<span
-								key="dirty"
-								className="motion-enter flex items-center gap-2 [--enter-duration:150ms]"
-							>
-								<span
-									className="motion-enter size-2 rounded-full bg-brand [--enter-duration:150ms] [--enter-opacity:1] [--enter-scale:0.5]"
-									aria-hidden
-								/>
-								Hay cambios sin guardar
-							</span>
-						) : (
-							<span
-								key="saved"
-								className="motion-enter [--enter-duration:150ms]"
-							>
-								Todo guardado
-							</span>
-						)}
-					</span>
-					{dirty && !creating ? (
-						// Its own wrapper: the button keeps its press and hover transitions.
-						<span className="motion-enter [--enter-duration:150ms] [--enter-scale:0.96]">
+				{/* Only when there's something to save, and in view wherever they are in the form. */}
+				{creating || dirty ? (
+					<div className="motion-enter sticky bottom-[calc(var(--admin-nav)+1rem)] z-10 mt-6 flex flex-wrap items-center justify-end gap-2 rounded-lg border bg-card p-2 pl-5 shadow-lift [--enter-duration:150ms] [--enter-y:0.5rem]">
+						<span className="mr-auto flex items-center gap-2 text-small text-muted-foreground">
+							{creating ? null : (
+								<span className="size-2 rounded-full bg-brand" aria-hidden />
+							)}
+							{creating
+								? "Se crea como borrador, salvo que actives «Publicado»."
+								: "Cambios sin guardar"}
+						</span>
+						{creating ? null : (
 							<Button
 								type="button"
+								size="sm"
 								variant="ghost"
 								onClick={() => {
 									setV(saved);
@@ -567,17 +694,17 @@ export default function AdminTourPage({
 							>
 								Descartar
 							</Button>
-						</span>
-					) : null}
-					<Button
-						type="submit"
-						disabled={!creating && !dirty}
-						aria-busy={saving || undefined}
-						aria-disabled={saving || undefined}
-					>
-						{creating ? "Crear tour" : "Guardar cambios"}
-					</Button>
-				</div>
+						)}
+						<Button
+							type="submit"
+							size="sm"
+							aria-busy={saving || undefined}
+							disabled={saving}
+						>
+							{creating ? "Crear tour" : "Guardar"}
+						</Button>
+					</div>
+				) : null}
 			</form>
 
 			<Confirm
@@ -591,7 +718,7 @@ export default function AdminTourPage({
 				onConfirm={(b) => b.proceed?.()}
 				onClose={() => blocker.reset?.()}
 			/>
-			{detail ? (
+			{detail && tab === "salidas" ? (
 				<Departures
 					tourId={detail.tour.id}
 					days={detail.tour.days}
@@ -778,7 +905,7 @@ function DepartureItem(p: {
 	}
 	return (
 		<li className={p.past ? "text-muted-foreground" : undefined}>
-			<div className="grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-2 px-4 py-4 sm:grid-cols-[minmax(9rem,1fr)_2fr_auto_auto] sm:px-5">
+			<div className="grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-2 px-4 py-3 sm:grid-cols-[minmax(9rem,1fr)_2fr_auto_auto] sm:px-5">
 				<span className="flex flex-col gap-1">
 					<span className="font-semibold">
 						{cap(formatRange(p.d.date, p.d.end_date ?? undefined))}
@@ -871,6 +998,8 @@ function AddDepartures(p: {
 	days: number;
 	price: number;
 	groupSize: number;
+	/** Closes the form; missing when there's nothing else to show. */
+	onClose?: () => void;
 }) {
 	const router = useRouter();
 	const blank = {
@@ -916,11 +1045,11 @@ function AddDepartures(p: {
 			method="post"
 			onSubmit={add}
 			noValidate
-			className="flex flex-col gap-5 rounded-lg border p-5"
+			className="flex flex-col gap-5 rounded-lg border bg-card p-4 sm:p-5"
 		>
 			<div className="flex flex-wrap items-start justify-between gap-4">
 				<div>
-					<H3 className="text-h3">Agregar salidas</H3>
+					<h2 className="font-semibold">Agregar salidas</h2>
 					<p className="text-small text-muted-foreground">
 						{weekly
 							? "Una salida por semana, el mismo día, hasta la fecha que elijas (60 como máximo)."
@@ -946,9 +1075,16 @@ function AddDepartures(p: {
 				days={p.days}
 				weekly={weekly}
 			/>
-			<Button type="submit" className="w-fit" disabled={busy}>
-				{weekly ? "Agregar salidas" : "Agregar salida"}
-			</Button>
+			<div className="flex flex-wrap gap-2">
+				<Button type="submit" size="sm" disabled={busy}>
+					{weekly ? "Agregar salidas" : "Agregar salida"}
+				</Button>
+				{p.onClose ? (
+					<Button type="button" size="sm" variant="ghost" onClick={p.onClose}>
+						Cerrar
+					</Button>
+				) : null}
+			</div>
 		</form>
 	);
 }
@@ -963,21 +1099,39 @@ function Departures(p: {
 	const today = new Date().toISOString().slice(0, 10);
 	const upcoming = p.departures.filter((d) => d.date >= today);
 	const past = p.departures.filter((d) => d.date < today).reverse();
+	const [adding, setAdding] = useState(false);
+	const addRef = useRef<HTMLButtonElement>(null);
+	const form = (
+		<AddDepartures
+			tourId={p.tourId}
+			days={p.days}
+			price={p.price}
+			groupSize={p.groupSize}
+			onClose={
+				upcoming.length
+					? () => {
+							setAdding(false);
+							requestAnimationFrame(() => addRef.current?.focus());
+						}
+					: undefined
+			}
+		/>
+	);
 	return (
-		<section aria-labelledby="deps-h" className="mt-14 flex flex-col gap-5">
-			<div className="flex flex-col gap-2">
-				<H3 id="deps-h" className="text-h2">
-					Salidas
-				</H3>
-				<p className="max-w-prose text-muted-foreground">
-					«Últimos lugares» y «Agotada» se muestran solos según lo reservado;
-					acá marcás si está garantizada o la cerrás.
-				</p>
-			</div>
+		<section aria-label="Salidas" className="mt-6 flex flex-col gap-4">
 			{upcoming.length ? (
 				<>
-					<Legend />
-					<ul className="divide-y rounded-lg border">
+					<div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+						<Legend />
+						{adding ? null : (
+							<Button ref={addRef} size="sm" onClick={() => setAdding(true)}>
+								<Plus data-icon="inline-start" />
+								Agregar salidas
+							</Button>
+						)}
+					</div>
+					{adding ? form : null}
+					<ul className="divide-y overflow-hidden rounded-lg border bg-card">
 						{upcoming.map((d) => (
 							<DepartureItem
 								key={`${d.id}-${d.date}-${d.price}-${d.capacity}-${d.status}-${d.end_date}`}
@@ -987,18 +1141,20 @@ function Departures(p: {
 							/>
 						))}
 					</ul>
+					<p className="max-w-prose text-small text-muted-foreground">
+						«Últimos lugares» y «Agotada» se muestran solos según lo reservado;
+						acá marcás si está garantizada o la cerrás.
+					</p>
 				</>
 			) : (
-				<p className="rounded-lg border border-dashed p-6 text-muted-foreground">
-					No tiene fechas por delante: no se puede reservar. Agregá una abajo.
-				</p>
+				<>
+					<p className="rounded-lg border border-dashed p-6 text-muted-foreground">
+						No tiene fechas por delante: no se puede reservar. Agregá la
+						primera.
+					</p>
+					{form}
+				</>
 			)}
-			<AddDepartures
-				tourId={p.tourId}
-				days={p.days}
-				price={p.price}
-				groupSize={p.groupSize}
-			/>
 			{past.length ? (
 				<details className="group motion-collapse rounded-lg border">
 					<summary className="cursor-pointer list-none rounded-lg px-5 py-4 font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
