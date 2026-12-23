@@ -127,6 +127,7 @@ Los comandos de base de datos nombran `--config wrangler.jsonc --env staging`: d
 - **Dominio:** `wayfare.orbe.studio` (también responde en `workers.dev`). Hace falta un dominio propio para que Access cubra solo `/admin`: en `workers.dev` cubre todo el sitio, incluidos los avisos de Mercado Pago.
 - **Access:** aplicación *Self-hosted* para `wayfare.orbe.studio` con ruta `admin`; su AUD y el dominio del equipo van en `env.staging.vars`.
 - **Emails:** salen de `reservas@wayfare.orbe.studio` (`EMAIL_FROM`); las notas al personal van al secreto `EMAIL_STAFF` (`pnpm wrangler secret put EMAIL_STAFF --env staging`). Con el plan gratis de Workers solo llegan a direcciones verificadas en *Email Routing → Destination Addresses*.
+- **Turnstile:** la lista de espera y el checkout piden el chequeo anti-bots antes de guardar o mandar emails (`src/server/turnstile.ts`). La clave pública va en `VITE_TURNSTILE_SITEKEY` (en `deploy:staging`) y la secreta en el secreto `TURNSTILE_SECRET` (`pnpm wrangler secret put TURNSTILE_SECRET --env staging`). Sin secreto, los formularios se rechazan; en local se usan las claves de prueba de Cloudflare.
 - **Mercado Pago:** credenciales de prueba como secretos de staging (`pnpm wrangler secret put MP_ACCESS_TOKEN --env staging --config wrangler.jsonc`, y lo mismo con `MP_WEBHOOK_SECRET`), y el webhook del modo de prueba apuntando a `https://<staging>/api/pagos/mercadopago`.
 
 ## Pendiente
@@ -134,7 +135,7 @@ Los comandos de base de datos nombran `--config wrangler.jsonc --env staging`: d
 - Reintegros: hoy se hacen en Mercado Pago a mano (cuando llega el aviso, la reserva queda cancelada). Si un pago se aprueba después de que venció la reserva y ya no había lugar, la salida queda con más reservas que capacidad: se ve en el panel.
 - Varias agencias: cada una con su cuenta de Mercado Pago (OAuth de Mercado Pago en lugar de un token por variable).
 - «Mis viajes» recuerda reservas por dispositivo (localStorage). Con emails, mandar un enlace de acceso para verlas en cualquier lado.
-- Si aparecen bots guardando lugares, Turnstile en `holdSeats`.
+- Si aparecen bots guardando lugares, el mismo chequeo en `holdSeats` (hoy solo en la lista de espera y el checkout).
 - En el panel: recorrido (paradas del mapa), itinerario y opiniones; borrar tours; varias agencias (hoy `AGENCY` está en código y la base ya separa por `agency_id`).
 - Idiomas EN/PT: no hay selector hasta que existan las traducciones (un control que no hace nada confunde).
 - Fotos propias de la agencia (R2 / Cloudflare Images) en lugar de las de Wikimedia Commons.

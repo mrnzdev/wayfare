@@ -44,6 +44,8 @@ import {
 	formatMoney,
 	OrderSummary,
 	plural,
+	Turnstile,
+	type TurnstileHandle,
 	waHref,
 } from "#/components/wayfare";
 import { AGENCY, TERMS } from "#/data/agency";
@@ -218,6 +220,7 @@ export default function CheckoutPage({ view }: { view: BookingView }) {
 	const { adults, children, total } = booking;
 	const [gone, setGone] = useState(false);
 	const goneRef = useRef<HTMLDivElement>(null);
+	const human = useRef<TurnstileHandle>(null);
 	// The message is at the top and they submitted at the bottom: bring it to them.
 	useEffect(() => {
 		if (gone) goneRef.current?.focus();
@@ -266,14 +269,16 @@ export default function CheckoutPage({ view }: { view: BookingView }) {
 			})),
 			terms,
 		};
-		const r = await submitBooking({ data: { id: booking.id, form } }).catch(
-			(err: Error) => {
+		const r = await (human.current?.token() ?? Promise.resolve(""))
+			.then((token) => submitBooking({ data: { id: booking.id, form, token } }))
+			.catch((err: Error) => {
 				toast.error(
 					err.message || "No pudimos enviar la reserva. Probá de nuevo.",
 				);
 				return null;
-			},
-		);
+			});
+		// The token works once: a retry (an error, or back from Mercado Pago) needs a new one.
+		human.current?.reset();
 		setBusy(false);
 		if (!r) return;
 		if (r.ok) {
@@ -511,6 +516,7 @@ export default function CheckoutPage({ view }: { view: BookingView }) {
 										{formatMoney(total)}
 									</span>
 								</p>
+								{gone ? null : <Turnstile ref={human} action="checkout" />}
 								{/* Seats gone: paying is off, so the button leads to the way forward instead. */}
 								{gone ? (
 									<ButtonLink size="lg" className="w-full" href={otherDates}>

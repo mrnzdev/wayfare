@@ -8,7 +8,7 @@ import {
 	Star,
 	TriangleAlert,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
 	Aside,
@@ -64,6 +64,8 @@ import {
 	RouteMap,
 	StickyBookingBar,
 	TONE,
+	Turnstile,
+	type TurnstileHandle,
 	WfLink,
 } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
@@ -107,6 +109,7 @@ export default function TourPage({
 }) {
 	const navigate = useNavigate();
 	const router = useRouter();
+	const human = useRef<TurnstileHandle>(null);
 	// Reservar holds the seats first; checkout then fills in that held booking.
 	async function reserve(r: Reservation) {
 		const held = await holdSeats({
@@ -425,7 +428,17 @@ export default function TourPage({
 							waitingCount={detail.waitingCount}
 							alternativesHref="#parecidas"
 							months={waitlistMonths(detail.departures[0]?.date)}
-							onJoin={(d) => joinWaitlist({ data: { ...d, tourId: t.id } })}
+							onJoin={async (d) => {
+								try {
+									const token = await human.current?.token();
+									return await joinWaitlist({
+										data: { ...d, tourId: t.id, token },
+									});
+								} finally {
+									human.current?.reset();
+								}
+							}}
+							challenge={<Turnstile ref={human} action="waitlist" />}
 							onReserve={reserve}
 						/>
 					</Aside>

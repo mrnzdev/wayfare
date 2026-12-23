@@ -277,6 +277,7 @@ export type BookingPanelProps = {
 	waitingCount?: number;
 	alternativesHref?: string;
 	onJoin?: WaitlistPanelProps["onJoin"];
+	challenge?: React.ReactNode;
 	className?: string;
 };
 
@@ -455,6 +456,8 @@ export type WaitlistPanelProps = {
 		whatsapp: string | null;
 		months: string[];
 	}) => undefined | Promise<unknown>;
+	/** Shown above the button: the bot check, when the page uses one. */
+	challenge?: React.ReactNode;
 	className?: string;
 };
 
@@ -632,6 +635,7 @@ export function WaitlistPanel(p: WaitlistPanelProps) {
 								<AlertDescription>{err.form}</AlertDescription>
 							</Alert>
 						) : null}
+						{p.challenge}
 						<div className="flex flex-col gap-3">
 							<Button
 								type="submit"

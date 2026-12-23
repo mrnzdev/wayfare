@@ -31,6 +31,7 @@ import type { Errors } from "#/lib/tour-input";
 import { db, loadTours, today } from "./catalog";
 import { emailBooking } from "./email";
 import { paymentLink } from "./payments";
+import { requireHuman } from "./turnstile";
 
 /** An approved payment on a booking still waiting (?1 agency, ?2 booking). */
 const PAID_WITHOUT_SEATS = `SELECT 1 FROM bookings b WHERE b.agency_id = ?1 AND b.id = ?2
@@ -242,11 +243,13 @@ const toPayment = createServerOnlyFn(
 /** Send a held booking with the travellers' details; then they pay. */
 export const submitBooking = createServerFn({ method: "POST" })
 	.validator((raw: unknown) => {
-		const o = (raw ?? {}) as { id?: unknown; form?: unknown };
-		return { id: idOf(o.id), form: o.form };
+		const o = (raw ?? {}) as { id?: unknown; form?: unknown; token?: unknown };
+		return { id: idOf(o.id), form: o.form, token: o.token };
 	})
 	.handler(async ({ data }): Promise<PayResult> => {
 		await fromSite();
+		// Sending emails the address typed in: people only, not scripts.
+		await requireHuman(data.token, "checkout");
 		const view = await loadBooking(data.id);
 		if (!view) return { ok: false, reason: "gone" };
 		const { booking } = view;
@@ -373,10 +376,12 @@ export const joinWaitlist = createServerFn({ method: "POST" })
 	.validator((raw: unknown) => {
 		const input = checkWaitlist(raw);
 		if (!input) throw new Error("Revisá los datos e intentá de nuevo.");
-		return input;
+		return { ...input, token: (raw as { token?: unknown }).token };
 	})
 	.handler(async ({ data }) => {
 		await fromSite();
+		// The address gets emailed when there's room: people only, not scripts signing up others.
+		await requireHuman(data.token, "waitlist");
 		// ponytail: no email on joining (they hear when there is room, from waitlist.ts); add one if people
 		// ask whether it worked.
 		const DB = await db();
