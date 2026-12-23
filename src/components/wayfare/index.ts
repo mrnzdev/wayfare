@@ -10,3 +10,4 @@ export * from "./link";
 export * from "./search";
 export * from "./TourMap";
 export * from "./tour";
+export * from "./turnstile";

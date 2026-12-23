@@ -17,6 +17,8 @@ declare module "cloudflare:workers" {
 		EMAIL_FROM?: string;
 		/** Where staff notes go (secret, to keep the address out of the repo). Unset: AGENCY.email.staff. */
 		EMAIL_STAFF?: string;
+		/** Turnstile secret for the public forms (secret: `wrangler secret put TURNSTILE_SECRET`). Unset: forms refused, except on localhost. */
+		TURNSTILE_SECRET?: string;
 		/** Cloudflare Email Sending (send_email binding). Simulated (logged, not sent) in local dev. */
 		EMAIL?: SendEmail;
 	};

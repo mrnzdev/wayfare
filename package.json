@@ -21,7 +21,7 @@
     "db:seed": "node scripts/seed.ts",
     "db:migrate:staging": "wrangler d1 migrations apply DB --remote --env staging --config wrangler.jsonc",
     "db:seed:staging": "node scripts/seed.ts --staging",
-    "deploy:staging": "VITE_STAGING=1 CLOUDFLARE_ENV=staging pnpm build && wrangler deploy"
+    "deploy:staging": "VITE_STAGING=1 VITE_TURNSTILE_SITEKEY=0x4AAAAAAG-b3Qnri-Ck6rLj CLOUDFLARE_ENV=staging pnpm build && wrangler deploy"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
