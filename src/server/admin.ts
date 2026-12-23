@@ -13,13 +13,7 @@ import {
 	returnDate,
 	weeklyDates,
 } from "#/lib/tour-input";
-import {
-	type DepartureRow,
-	db,
-	loadTours,
-	type TourRow,
-	today,
-} from "./catalog";
+import { type DepartureRow, db, loadTours, today } from "./catalog";
 import { emailBooking } from "./email";
 import { notifyWaitlistLater } from "./waitlist";
 
@@ -112,10 +106,10 @@ export const saveTour = createServerFn({ method: "POST" })
 		const { slug, published, data: tourData, content } = checked.value;
 		const DB = await db();
 		const existing = await DB.prepare(
-			"SELECT content FROM tours WHERE agency_id = ? AND id = ?",
+			"SELECT 1 FROM tours WHERE agency_id = ? AND id = ?",
 		)
 			.bind(AGENCY.id, slug)
-			.first<Pick<TourRow, "content">>();
+			.first();
 		if (data.create && existing)
 			return {
 				ok: false,
@@ -123,14 +117,7 @@ export const saveTour = createServerFn({ method: "POST" })
 			};
 		if (!data.create && !existing)
 			return { ok: false, errors: { slug: "Ese tour ya no existe." } };
-		// Reviews aren't edited here yet: keep what the tour had.
-		const kept: Pick<TourContent, "reviews"> = existing
-			? JSON.parse(existing.content)
-			: { reviews: [] };
-		const json = [
-			JSON.stringify(tourData),
-			JSON.stringify({ ...kept, ...content }),
-		];
+		const json = [JSON.stringify(tourData), JSON.stringify(content)];
 		if (data.create)
 			await DB.prepare(
 				`INSERT INTO tours (agency_id, id, data, content, published, position)

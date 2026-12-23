@@ -16,22 +16,11 @@ import {
 export type Errors = Record<string, string>;
 export type Checked<T> = { ok: true; value: T } | { ok: false; errors: Errors };
 
-/** The editable part of a tour's page content (reviews keep what they had). */
-export type ContentInput = Pick<
-	TourContent,
-	| "intro"
-	| "included"
-	| "excluded"
-	| "meeting"
-	| "childPrice"
-	| "stops"
-	| "itinerary"
->;
 export type TourInput = {
 	slug: string;
 	published: boolean;
 	data: TourData;
-	content: ContentInput;
+	content: Omit<TourContent, "waitingCount">;
 };
 
 export const PACES = ["Tranquilo", "Activo"];
@@ -134,6 +123,22 @@ function checkItinerary(
 	});
 }
 
+/** The reviews the page shows ("quotes": the form's "reviews" is how many the tour has in all). */
+function checkQuotes(raw: unknown, errors: Errors): TourContent["reviews"] {
+	const list = Array.isArray(raw) ? raw : [];
+	if (list.length > 12) errors.quotes = "Opiniones: hasta 12.";
+	return list.slice(0, 12).map((x, i) => {
+		const r = reader(x, errors, `quotes.${i}.`);
+		return {
+			quote: r.text("quote", 10, 500, "Opinión"),
+			name: r.text("name", 2, 60, "Nombre"),
+			origin: r.text("origin", 0, 60, "De dónde es"),
+			date: r.text("date", 0, 30, "Cuándo viajó"),
+			rating: r.int("rating", 1, 5, "Puntaje"),
+		};
+	});
+}
+
 export function checkTour(raw: unknown): Checked<TourInput> {
 	const errors: Errors = {};
 	const { o, text, int, lines } = reader(raw, errors);
@@ -166,6 +171,12 @@ export function checkTour(raw: unknown): Checked<TourInput> {
 	const stops =
 		sent.length || !pos ? sent : [{ name: place, ...pos, day: "Destino" }];
 
+	const quotes = checkQuotes(o.quotes, errors);
+	const reviews = int("reviews", 0, 1_000_000, "Opiniones");
+	// The page says "destacamos 2 de las 128": the total can't be less than what it shows.
+	if (reviews < quotes.length)
+		errors.reviews = `Opiniones: al menos ${quotes.length}, las que se muestran.`;
+
 	const value: TourInput = {
 		slug,
 		published: o.published === true,
@@ -180,7 +191,7 @@ export function checkTour(raw: unknown): Checked<TourInput> {
 			...(pace ? { pace } : {}),
 			price: int("price", 1, 2_000_000, "Precio desde"),
 			rating,
-			reviews: int("reviews", 0, 1_000_000, "Opiniones"),
+			reviews,
 			tone,
 			types,
 			...(o.isNew === true ? { isNew: true } : {}),
@@ -197,6 +208,7 @@ export function checkTour(raw: unknown): Checked<TourInput> {
 			childPrice: int("childPrice", 0, 2_000_000, "Precio menores"),
 			stops,
 			itinerary: checkItinerary(o.itinerary, stops, errors),
+			reviews: quotes,
 		},
 	};
 	return Object.keys(errors).length

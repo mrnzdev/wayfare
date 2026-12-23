@@ -1,6 +1,6 @@
 // Pieces the panel's pages share: how a group and a payment deadline read, how to reach a
 // traveller, and the confirmation before something that can't be undone.
-import { Mail, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, Mail, Search, Trash2 } from "lucide-react";
 import { type ReactNode, useId, useLayoutEffect, useRef } from "react";
 import { H1 } from "#/components/page";
 import { Button } from "#/components/ui/button";
@@ -115,6 +115,71 @@ export function F(p: {
 				<FieldDescription id={`${id}-h`}>{p.hint}</FieldDescription>
 			) : null}
 		</Field>
+	);
+}
+
+export const move = <T,>(list: T[], from: number, to: number) => {
+	const out = [...list];
+	out.splice(to, 0, ...out.splice(from, 1));
+	return out;
+};
+
+/** One item of a list that can be reordered: its number, its fields, and up / down / remove. */
+export function Item(p: {
+	/** "Parada 2", "Día 1": names the item and its buttons. */
+	label: string;
+	marker?: ReactNode;
+	index: number;
+	count: number;
+	onMove: (to: number) => void;
+	/** Missing: it can't be removed. */
+	onRemove?: () => void;
+	onFocus?: () => void;
+	children: ReactNode;
+}) {
+	return (
+		<li
+			className="flex flex-col gap-4 rounded-lg border bg-card p-4"
+			onFocus={p.onFocus}
+		>
+			<div className="flex items-center gap-2">
+				{p.marker}
+				<h3 className="mr-auto font-semibold">{p.label}</h3>
+				<Button
+					type="button"
+					size="icon-sm"
+					variant="ghost"
+					aria-label={`Subir ${p.label}`}
+					disabled={p.index === 0}
+					onClick={() => p.onMove(p.index - 1)}
+				>
+					<ArrowUp />
+				</Button>
+				<Button
+					type="button"
+					size="icon-sm"
+					variant="ghost"
+					aria-label={`Bajar ${p.label}`}
+					disabled={p.index === p.count - 1}
+					onClick={() => p.onMove(p.index + 1)}
+				>
+					<ArrowDown />
+				</Button>
+				<Button
+					type="button"
+					size="icon-sm"
+					variant="ghost"
+					aria-label={`Quitar ${p.label}`}
+					disabled={!p.onRemove}
+					onClick={p.onRemove}
+				>
+					<Trash2 />
+				</Button>
+			</div>
+			<div className="grid grid-cols-2 items-start gap-x-4 gap-y-4">
+				{p.children}
+			</div>
+		</li>
 	);
 }
 

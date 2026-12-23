@@ -1,7 +1,7 @@
 // The tour's route: its stops (placed on the map the site shows) and what happens each day.
 import { ClientOnly } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useState } from "react";
+import { Plus } from "lucide-react";
+import { lazy, Suspense, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
@@ -17,7 +17,7 @@ import { Textarea } from "#/components/ui/textarea";
 import { plural } from "#/components/wayfare";
 import { parsePosition, type TourContent } from "#/lib/catalog";
 import type { Errors } from "#/lib/tour-input";
-import { F, Group } from "./parts";
+import { F, Group, Item, move } from "./parts";
 
 const RouteMapGL = lazy(() => import("#/components/wayfare/RouteMapGL"));
 
@@ -62,71 +62,6 @@ export const routeInput = ({ stops, days }: Route) => ({
 		stop: stops.findIndex((s) => s.id === stopId),
 	})),
 });
-
-const move = <T,>(list: T[], from: number, to: number) => {
-	const out = [...list];
-	out.splice(to, 0, ...out.splice(from, 1));
-	return out;
-};
-
-/** One item of a list that can be reordered: its number, its fields, and up / down / remove. */
-function Item(p: {
-	/** "Parada 2", "Día 1": names the item and its buttons. */
-	label: string;
-	marker?: ReactNode;
-	index: number;
-	count: number;
-	onMove: (to: number) => void;
-	/** Missing: it can't be removed. */
-	onRemove?: () => void;
-	onFocus?: () => void;
-	children: ReactNode;
-}) {
-	return (
-		<li
-			className="flex flex-col gap-4 rounded-lg border bg-card p-4"
-			onFocus={p.onFocus}
-		>
-			<div className="flex items-center gap-2">
-				{p.marker}
-				<h3 className="mr-auto font-semibold">{p.label}</h3>
-				<Button
-					type="button"
-					size="icon-sm"
-					variant="ghost"
-					aria-label={`Subir ${p.label}`}
-					disabled={p.index === 0}
-					onClick={() => p.onMove(p.index - 1)}
-				>
-					<ArrowUp />
-				</Button>
-				<Button
-					type="button"
-					size="icon-sm"
-					variant="ghost"
-					aria-label={`Bajar ${p.label}`}
-					disabled={p.index === p.count - 1}
-					onClick={() => p.onMove(p.index + 1)}
-				>
-					<ArrowDown />
-				</Button>
-				<Button
-					type="button"
-					size="icon-sm"
-					variant="ghost"
-					aria-label={`Quitar ${p.label}`}
-					disabled={!p.onRemove}
-					onClick={p.onRemove}
-				>
-					<Trash2 />
-				</Button>
-			</div>
-			<div className="grid grid-cols-2 items-start gap-x-4 gap-y-4">
-				{p.children}
-			</div>
-		</li>
-	);
-}
 
 export function RouteEditor(p: {
 	value: Route;

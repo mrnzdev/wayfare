@@ -44,6 +44,7 @@ import {
 	saveTour,
 } from "#/server/admin";
 import { Confirm, F, Group, Legend, PageHeader, SeatStrip } from "./parts";
+import { quotesFrom, quotesInput, ReviewsEditor } from "./ReviewsEditor";
 import { RouteEditor, routeFrom, routeInput } from "./RouteEditor";
 
 /** What the page is split into. Departures come first: they change every week, the rest rarely. */
@@ -58,7 +59,7 @@ export type Tab = (typeof TABS)[number]["value"];
 const tabOf = (field: string): Tab =>
 	/^(route|stops|itinerary)/.test(field)
 		? "recorrido"
-		: /^(intro|included|excluded|meeting)/.test(field)
+		: /^(intro|included|excluded|meeting|rating|reviews|quotes)/.test(field)
 			? "pagina"
 			: "datos";
 
@@ -143,6 +144,7 @@ function formFrom(detail: AdminTourDetail | null) {
 		excluded: (c?.excluded ?? []).join("\n"),
 		meeting: c?.meeting ?? { title: "", text: "", map: "" },
 		route: routeFrom(c),
+		quotes: quotesFrom(c),
 	};
 }
 
@@ -191,6 +193,7 @@ export default function AdminTourPage({
 		const tour = {
 			...fields,
 			...routeInput(route),
+			quotes: quotesInput(v.quotes),
 			included: v.included.split("\n"),
 			excluded: v.excluded.split("\n"),
 		};
@@ -497,24 +500,6 @@ export default function AdminTourPage({
 								/>
 							))}
 						</div>
-						{(
-							[
-								["rating", "Puntuación (0 a 5)"],
-								["reviews", "Cantidad de opiniones"],
-							] as const
-						).map(([k, label]) => (
-							<F key={k} label={label} error={errors[k]}>
-								{(id, d) => (
-									<Input
-										id={id}
-										aria-describedby={d}
-										aria-invalid={!!errors[k] || undefined}
-										inputMode={k === "rating" ? "decimal" : "numeric"}
-										{...text(k)}
-									/>
-								)}
-							</F>
-						))}
 						<F label="Color de fondo de la foto" error={errors.tone}>
 							{(id) => (
 								<Select
@@ -638,9 +623,42 @@ export default function AdminTourPage({
 							</F>
 						))}
 					</Group>
-					<p className="border-t pt-6 text-small text-muted-foreground">
-						Las opiniones todavía se cargan aparte.
-					</p>
+					<Group
+						title="Opiniones"
+						hint="La puntuación y el total van en la tarjeta del tour. Abajo, las que se destacan en su página."
+					>
+						{(
+							[
+								["rating", "Puntuación (0 a 5)"],
+								["reviews", "Cantidad total de opiniones"],
+							] as const
+						).map(([k, label]) => (
+							<F
+								key={k}
+								label={label}
+								error={errors[k]}
+								className="max-sm:col-span-2"
+							>
+								{(id, d) => (
+									<Input
+										id={id}
+										aria-describedby={d}
+										aria-invalid={!!errors[k] || undefined}
+										inputMode={k === "rating" ? "decimal" : "numeric"}
+										{...text(k)}
+									/>
+								)}
+							</F>
+						))}
+						<ReviewsEditor
+							value={v.quotes}
+							onChange={(quotes, restructured) => {
+								set({ quotes });
+								if (restructured) setErrors({});
+							}}
+							errors={errors}
+						/>
+					</Group>
 				</div>
 
 				{/* Only when there's something to save, and in view wherever they are in the form. */}
