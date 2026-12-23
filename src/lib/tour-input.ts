@@ -5,6 +5,7 @@
 import type { Departure } from "../components/wayfare/booking.tsx";
 import {
 	parseCoords,
+	parsePosition,
 	TONES,
 	type TourContent,
 	type TourData,
@@ -15,10 +16,16 @@ import {
 export type Errors = Record<string, string>;
 export type Checked<T> = { ok: true; value: T } | { ok: false; errors: Errors };
 
-/** The editable part of a tour's page content (stops, itinerary and reviews keep what they had). */
+/** The editable part of a tour's page content (reviews keep what they had). */
 export type ContentInput = Pick<
 	TourContent,
-	"intro" | "included" | "excluded" | "meeting" | "childPrice"
+	| "intro"
+	| "included"
+	| "excluded"
+	| "meeting"
+	| "childPrice"
+	| "stops"
+	| "itinerary"
 >;
 export type TourInput = {
 	slug: string;
@@ -81,6 +88,52 @@ function reader(raw: unknown, errors: Errors, prefix = "") {
 	return { o, text, int, lines, date };
 }
 
+/** The route's stops ("stops.0.name" names a field of the first one). Positions come as text. */
+function checkStops(raw: unknown, errors: Errors): TourContent["stops"] {
+	const list = Array.isArray(raw) ? raw : [];
+	if (list.length > 20) errors.stops = "Recorrido: hasta 20 paradas.";
+	return list.slice(0, 20).map((x, i) => {
+		const at = `stops.${i}.`;
+		const r = reader(x, errors, at);
+		const pos = parsePosition(String(r.o.position ?? ""));
+		if (!pos)
+			errors[`${at}position`] =
+				"Ubicala en el mapa, o pegá sus coordenadas (ej. -34.47, -57.84).";
+		const day = r.text("day", 0, 30, "Cuándo");
+		return {
+			name: r.text("name", 2, 60, "Parada"),
+			...(pos ?? { lat: 0, lng: 0 }),
+			...(day ? { day } : {}),
+		};
+	});
+}
+
+/** The day by day. Each day happens at one of the stops (`stop`: its position in the list). */
+function checkItinerary(
+	raw: unknown,
+	stops: TourContent["stops"],
+	errors: Errors,
+): TourContent["itinerary"] {
+	const list = Array.isArray(raw) ? raw : [];
+	if (list.length > 30) errors.itinerary = "Itinerario: hasta 30 días.";
+	return list.slice(0, 30).map((x, i) => {
+		const at = `itinerary.${i}.`;
+		const r = reader(x, errors, at);
+		const stop = Number(r.o.stop);
+		if (!Number.isInteger(stop) || !stops[stop])
+			errors[`${at}stop`] = "Elegí una parada.";
+		const stay = r.text("stay", 0, 100, "Alojamiento");
+		return {
+			stop,
+			// What the page shows as the day's place; the stop's name unless they write another.
+			place: r.text("place", 0, 80, "Lugar") || (stops[stop]?.name ?? ""),
+			title: r.text("title", 3, 100, "Título"),
+			text: r.text("text", 0, 600, "Descripción"),
+			...(stay ? { stay } : {}),
+		};
+	});
+}
+
 export function checkTour(raw: unknown): Checked<TourInput> {
 	const errors: Errors = {};
 	const { o, text, int, lines } = reader(raw, errors);
@@ -106,12 +159,19 @@ export function checkTour(raw: unknown): Checked<TourInput> {
 	) as Record<string, unknown>;
 	const m = reader(meeting, errors, "meeting.");
 
+	const place = text("place", 2, 60, "Lugar");
+	const sent = checkStops(o.stops, errors);
+	// The map needs somewhere to be: with no stops (a new tour), the tour's own place is the only one.
+	const pos = parseCoords(coords);
+	const stops =
+		sent.length || !pos ? sent : [{ name: place, ...pos, day: "Destino" }];
+
 	const value: TourInput = {
 		slug,
 		published: o.published === true,
 		data: {
 			title: text("title", 3, 100, "Nombre"),
-			place: text("place", 2, 60, "Lugar"),
+			place,
 			region: text("region", 2, 40, "Región"),
 			keywords: text("keywords", 0, 200, "Palabras clave"),
 			coords,
@@ -135,6 +195,8 @@ export function checkTour(raw: unknown): Checked<TourInput> {
 				map: m.text("map", 2, 120, "Búsqueda en el mapa"),
 			},
 			childPrice: int("childPrice", 0, 2_000_000, "Precio menores"),
+			stops,
+			itinerary: checkItinerary(o.itinerary, stops, errors),
 		},
 	};
 	return Object.keys(errors).length

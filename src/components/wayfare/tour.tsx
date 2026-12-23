@@ -878,7 +878,8 @@ export function RouteMap(p: {
 			>
 				{p.stops.map((x, i) => (
 					<ToggleGroupItem
-						key={x.name}
+						// biome-ignore lint/suspicious/noArrayIndexKey: a round trip names the same place twice
+						key={i}
 						value={String(i)}
 						className="group/stop"
 					>

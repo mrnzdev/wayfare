@@ -5,7 +5,7 @@ import {
 	useRouter,
 } from "@tanstack/react-router";
 import { ArrowLeft, ExternalLink, Plus, Trash2 } from "lucide-react";
-import { type ReactNode, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
@@ -43,18 +43,24 @@ import {
 	saveDeparture,
 	saveTour,
 } from "#/server/admin";
-import { Confirm, Legend, PageHeader, SeatStrip } from "./parts";
+import { Confirm, F, Group, Legend, PageHeader, SeatStrip } from "./parts";
+import { RouteEditor, routeFrom, routeInput } from "./RouteEditor";
 
 /** What the page is split into. Departures come first: they change every week, the rest rarely. */
 export const TABS = [
 	{ value: "salidas", label: "Salidas" },
 	{ value: "datos", label: "Datos" },
+	{ value: "recorrido", label: "Recorrido" },
 	{ value: "pagina", label: "Página" },
 ] as const;
 export type Tab = (typeof TABS)[number]["value"];
-// The fields on "Página"; a save that fails opens the tab where the problem is.
-const onPage = (field: string) =>
-	/^(intro|included|excluded|meeting)/.test(field);
+/** The tab a field (or its error) is on; a save that fails opens the one with the problem. */
+const tabOf = (field: string): Tab =>
+	/^(route|stops|itinerary)/.test(field)
+		? "recorrido"
+		: /^(intro|included|excluded|meeting)/.test(field)
+			? "pagina"
+			: "datos";
 
 const TONE_LABELS = {
 	brand: "Marca",
@@ -111,55 +117,6 @@ function SwitchRow(p: {
 	);
 }
 
-/** A group of fields: what it's about on the left, the fields on the right (stacked below desktop). */
-function Group(p: { title: string; hint?: string; children: ReactNode }) {
-	const id = useId();
-	return (
-		<section
-			aria-labelledby={id}
-			className="grid gap-x-10 gap-y-5 border-t py-8 first:border-t-0 first:pt-0 lg:grid-cols-[14rem_minmax(0,1fr)]"
-		>
-			<div className="flex flex-col gap-1">
-				<h2 id={id} className="font-semibold">
-					{p.title}
-				</h2>
-				{p.hint ? (
-					<p className="max-w-prose text-small text-muted-foreground">
-						{p.hint}
-					</p>
-				) : null}
-			</div>
-			<div className="grid min-w-0 grid-cols-2 items-start gap-x-4 gap-y-5">
-				{p.children}
-			</div>
-		</section>
-	);
-}
-
-/** Label, control and its error, wired for screen readers. */
-function F(p: {
-	label: string;
-	error?: string;
-	hint?: ReactNode;
-	className?: string;
-	children: (id: string, describedBy?: string) => ReactNode;
-}) {
-	const id = useId();
-	const describedBy = [p.error && `${id}-e`, p.hint && `${id}-h`]
-		.filter(Boolean)
-		.join(" ");
-	return (
-		<Field data-invalid={!!p.error} className={p.className}>
-			<FieldLabel htmlFor={id}>{p.label}</FieldLabel>
-			{p.children(id, describedBy || undefined)}
-			{p.error ? <FieldError id={`${id}-e`}>{p.error}</FieldError> : null}
-			{p.hint ? (
-				<FieldDescription id={`${id}-h`}>{p.hint}</FieldDescription>
-			) : null}
-		</Field>
-	);
-}
-
 function formFrom(detail: AdminTourDetail | null) {
 	const t = detail?.tour;
 	const c = detail?.content;
@@ -185,6 +142,7 @@ function formFrom(detail: AdminTourDetail | null) {
 		included: (c?.included ?? []).join("\n"),
 		excluded: (c?.excluded ?? []).join("\n"),
 		meeting: c?.meeting ?? { title: "", text: "", map: "" },
+		route: routeFrom(c),
 	};
 }
 
@@ -202,12 +160,12 @@ export default function AdminTourPage({
 	// What's stored, to tell whether there's anything to save (and to discard back to).
 	const [saved, setSaved] = useState(v);
 	const dirty = JSON.stringify(v) !== JSON.stringify(saved);
-	// Which tab the unsaved edits are on (the first one, when both have some).
-	const changed: Tab = (Object.keys(v) as (keyof typeof v)[]).some(
-		(k) => !onPage(k) && JSON.stringify(v[k]) !== JSON.stringify(saved[k]),
-	)
-		? "datos"
-		: "pagina";
+	// The tabs with unsaved edits.
+	const changed = new Set(
+		(Object.keys(v) as (keyof typeof v)[])
+			.filter((k) => JSON.stringify(v[k]) !== JSON.stringify(saved[k]))
+			.map(tabOf),
+	);
 	const leaving = useRef(false);
 	const blocker = useBlocker({
 		// Changing tabs stays on this page and keeps the edits: only leaving asks.
@@ -229,8 +187,10 @@ export default function AdminTourPage({
 	async function save(e: React.FormEvent) {
 		e.preventDefault();
 		setSaving(true);
+		const { route, ...fields } = v;
 		const tour = {
-			...v,
+			...fields,
+			...routeInput(route),
 			included: v.included.split("\n"),
 			excluded: v.excluded.split("\n"),
 		};
@@ -241,13 +201,12 @@ export default function AdminTourPage({
 			setErrors(r.errors);
 			toast.error("Revisá los campos marcados.");
 			// Open the tab that has the problem, unless this one has some too.
-			const fields = Object.keys(r.errors);
-			const here = fields.some((f) => onPage(f) === (tab === "pagina"));
-			if (!creating && !here)
+			const tabs = Object.keys(r.errors).map(tabOf);
+			if (!creating && !tabs.includes(tab))
 				await navigate({
 					to: "/admin/tours/$id",
 					params: { id: detail.tour.id },
-					search: { ver: onPage(fields[0]) ? "pagina" : "datos" },
+					search: { ver: tabs[0] },
 					replace: true,
 				});
 			// Bring the first problem into view.
@@ -259,7 +218,9 @@ export default function AdminTourPage({
 		setErrors({});
 		setSaved(v);
 		toast(
-			creating ? "Tour creado. Ahora sumale salidas." : "Cambios guardados.",
+			creating
+				? "Tour creado. Ahora sumale salidas y el recorrido."
+				: "Cambios guardados.",
 		);
 		if (creating) {
 			leaving.current = true;
@@ -281,7 +242,7 @@ export default function AdminTourPage({
 					title={creating ? "Nuevo tour" : detail.tour.title}
 					lead={
 						creating
-							? "Completá los datos. Las salidas se agregan después de crearlo."
+							? "Completá los datos. Las salidas y el recorrido se agregan después de crearlo."
 							: detail.published
 								? "Publicado en el sitio."
 								: "Borrador: solo se ve acá."
@@ -310,7 +271,7 @@ export default function AdminTourPage({
 			{detail ? (
 				<nav
 					aria-label="Secciones del tour"
-					className="mt-5 flex gap-6 border-b"
+					className="mt-5 flex gap-5 border-b sm:gap-6"
 				>
 					{TABS.map((t) => (
 						<Link
@@ -325,7 +286,7 @@ export default function AdminTourPage({
 							className="-mb-px inline-flex h-control-md items-center gap-2 border-b-2 border-transparent font-medium text-muted-foreground no-underline transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring data-on:border-foreground data-on:font-semibold data-on:text-foreground"
 						>
 							{t.label}
-							{dirty && t.value === changed ? (
+							{changed.has(t.value) ? (
 								<span className="size-2 rounded-full bg-brand">
 									<span className="sr-only">con cambios sin guardar</span>
 								</span>
@@ -342,7 +303,7 @@ export default function AdminTourPage({
 				hidden={tab === "salidas"}
 				className="mt-8"
 			>
-				{/* Both stay mounted: what's typed in one is still there after looking at the other. */}
+				{/* They all stay mounted: what's typed in one is still there after looking at another. */}
 				<div hidden={!creating && tab !== "datos"}>
 					<Group title="Lo básico" hint="Cómo se llama y quién lo encuentra.">
 						<F label="Nombre" error={errors.title} className="col-span-2">
@@ -579,6 +540,18 @@ export default function AdminTourPage({
 						</F>
 					</Group>
 				</div>
+				{/* The map needs its real size to draw, so it waits for its tab; the edits live in `v`. */}
+				{!creating && tab === "recorrido" ? (
+					<RouteEditor
+						value={v.route}
+						onChange={(route, restructured) => {
+							set({ route });
+							if (restructured) setErrors({});
+						}}
+						errors={errors}
+						tripDays={Number(v.days) || detail.tour.days}
+					/>
+				) : null}
 				<div
 					hidden={!creating && tab !== "pagina"}
 					className={creating ? "border-t pt-8" : undefined}
@@ -666,8 +639,7 @@ export default function AdminTourPage({
 						))}
 					</Group>
 					<p className="border-t pt-6 text-small text-muted-foreground">
-						El recorrido, el itinerario y las opiniones todavía se cargan
-						aparte.
+						Las opiniones todavía se cargan aparte.
 					</p>
 				</div>
 

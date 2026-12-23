@@ -16,6 +16,7 @@ import {
 	onThemeChange,
 	prefersReducedMotion,
 	token,
+	UY_BOUNDS,
 	useWayfareStyle,
 } from "./map-style";
 import type { RouteStop } from "./tour";
@@ -40,9 +41,12 @@ const PLACE_LABELS = [
 
 /** The tour's stops on a real map, joined by a dashed route, with the active stop highlighted. */
 export default function RouteMapGL(p: {
-	stops: RouteStop[];
+	/** `number`: what its pin says, when it isn't its position in the list. */
+	stops: (RouteStop & { number?: number })[];
 	active: number;
 	onStopSelect: (i: number) => void;
+	/** Editing (the panel): a pin was dragged (`i`), or the map was clicked to place the active stop. */
+	onPlace?: (pos: { lat: number; lng: number }, i?: number) => void;
 	height: number;
 }) {
 	const map = useRef<MapRef>(null);
@@ -59,6 +63,7 @@ export default function RouteMapGL(p: {
 		[p.stops],
 	);
 	const bounds = useMemo((): [number, number, number, number] => {
+		if (!p.stops.length) return [...UY_BOUNDS[0], ...UY_BOUNDS[1]];
 		const lng = p.stops.map((s) => s.lng);
 		const lat = p.stops.map((s) => s.lat);
 		return [
@@ -120,6 +125,12 @@ export default function RouteMapGL(p: {
 			attributionControl={false}
 			locale={MAP_LOCALE}
 			style={{ height: p.height }}
+			cursor={p.onPlace ? "crosshair" : undefined}
+			onClick={(e) => {
+				// Clicks on a pin reach the map too: those select it.
+				const on = e.originalEvent.target as Element;
+				if (!on.closest(".maplibregl-marker")) p.onPlace?.(e.lngLat);
+			}}
 			onLoad={(e) => {
 				const m = e.target;
 				m.touchZoomRotate.disableRotation();
@@ -159,10 +170,13 @@ export default function RouteMapGL(p: {
 				const on = i === p.active;
 				return (
 					<Marker
-						key={s.name}
+						// biome-ignore lint/suspicious/noArrayIndexKey: a stop is its place in the route; names can repeat while editing
+						key={i}
 						longitude={s.lng}
 						latitude={s.lat}
 						anchor="center"
+						draggable={!!p.onPlace}
+						onDragEnd={(e) => p.onPlace?.(e.lngLat, i)}
 						style={{ zIndex: on ? 2 : 1 }}
 					>
 						<button
@@ -171,7 +185,8 @@ export default function RouteMapGL(p: {
 							tabIndex={-1}
 							aria-hidden
 							onClick={() => p.onStopSelect(i)}
-							onMouseEnter={() => p.onStopSelect(i)}
+							// While editing, passing over a pin on the way to a click must not change which stop is placed.
+							onMouseEnter={p.onPlace ? undefined : () => p.onStopSelect(i)}
 							className="group/stop relative flex cursor-pointer items-center"
 						>
 							<span
@@ -183,13 +198,13 @@ export default function RouteMapGL(p: {
 										: "scale-75 bg-foreground text-background",
 								)}
 							>
-								{i + 1}
+								{s.number ?? i + 1}
 							</span>
 							{/* Always shown: the chip sits over the base map's own label for the place, so the two never clash. */}
 							<span
 								className={cn(
 									// The hairline keeps the chip's edge visible on the dark map, where card and land are close.
-									"absolute left-full ml-1.5 rounded-pill bg-card px-2.5 py-1 text-small whitespace-nowrap shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-foreground)_20%,transparent),var(--shadow-raised)]",
+									"absolute left-full ml-1.5 empty:hidden rounded-pill bg-card px-2.5 py-1 text-small whitespace-nowrap shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-foreground)_20%,transparent),var(--shadow-raised)]",
 									on
 										? "font-semibold text-foreground"
 										: "text-muted-foreground group-hover/stop:text-foreground",

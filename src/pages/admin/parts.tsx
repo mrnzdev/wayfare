@@ -1,7 +1,7 @@
 // Pieces the panel's pages share: how a group and a payment deadline read, how to reach a
 // traveller, and the confirmation before something that can't be undone.
 import { Mail, Search } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef } from "react";
 import { H1 } from "#/components/page";
 import { Button } from "#/components/ui/button";
 import {
@@ -12,6 +12,12 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "#/components/ui/dialog";
+import {
+	Field,
+	FieldDescription,
+	FieldError,
+	FieldLabel,
+} from "#/components/ui/field";
 import { Input } from "#/components/ui/input";
 import { plural, WhatsAppIcon, waHref } from "#/components/wayfare";
 import { AGENCY } from "#/data/agency";
@@ -56,6 +62,59 @@ export function SearchBox(p: {
 				className="pl-10"
 			/>
 		</div>
+	);
+}
+
+/** A group of fields: what it's about on the left, the fields on the right (stacked below desktop). */
+export function Group(p: {
+	title: string;
+	hint?: string;
+	children: ReactNode;
+}) {
+	const id = useId();
+	return (
+		<section
+			aria-labelledby={id}
+			className="grid gap-x-10 gap-y-5 border-t py-8 first:border-t-0 first:pt-0 lg:grid-cols-[14rem_minmax(0,1fr)]"
+		>
+			<div className="flex flex-col gap-1">
+				<h2 id={id} className="font-semibold">
+					{p.title}
+				</h2>
+				{p.hint ? (
+					<p className="max-w-prose text-small text-muted-foreground">
+						{p.hint}
+					</p>
+				) : null}
+			</div>
+			<div className="grid min-w-0 grid-cols-2 items-start gap-x-4 gap-y-5">
+				{p.children}
+			</div>
+		</section>
+	);
+}
+
+/** Label, control and its error, wired for screen readers. */
+export function F(p: {
+	label: string;
+	error?: string;
+	hint?: ReactNode;
+	className?: string;
+	children: (id: string, describedBy?: string) => ReactNode;
+}) {
+	const id = useId();
+	const describedBy = [p.error && `${id}-e`, p.hint && `${id}-h`]
+		.filter(Boolean)
+		.join(" ");
+	return (
+		<Field data-invalid={!!p.error} className={p.className}>
+			<FieldLabel htmlFor={id}>{p.label}</FieldLabel>
+			{p.children(id, describedBy || undefined)}
+			{p.error ? <FieldError id={`${id}-e`}>{p.error}</FieldError> : null}
+			{p.hint ? (
+				<FieldDescription id={`${id}-h`}>{p.hint}</FieldDescription>
+			) : null}
+		</Field>
 	);
 }
 

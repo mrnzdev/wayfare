@@ -5,6 +5,7 @@ import {
 	setWorkerUrl,
 } from "maplibre-gl";
 import { useEffect, useState } from "react";
+import { STOP_BOUNDS } from "#/lib/catalog";
 
 // MapLibre's worker is copied to public/ by scripts/maplibre-worker.mjs and served untouched:
 // Vite would otherwise transform it and inject client code that crashes inside a worker.
@@ -21,9 +22,7 @@ export const UY_BOUNDS: [[number, number], [number, number]] = [
 	[-58.6, -35.1],
 	[-53.0, -30.0],
 ];
-export const MAX_BOUNDS: [number, number, number, number] = [
-	-64, -39, -47, -26,
-];
+export const MAX_BOUNDS: [number, number, number, number] = [...STOP_BOUNDS];
 
 type Paint = [layer: string, property: string, token: string, opacity?: number];
 
