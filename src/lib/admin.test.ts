@@ -99,15 +99,67 @@ test("admin writes only from the site's own pages", () => {
 
 // What the admin form sends for a tour (its content minus the review list, which isn't edited there).
 const form = ({ id, data, content }: (typeof SAMPLE)[number]) => {
-	const { reviews: _, ...editable } = content;
-	return { slug: id, published: true, ...data, ...editable };
+	const { reviews: _, stops, ...editable } = content;
+	return {
+		slug: id,
+		published: true,
+		...data,
+		...editable,
+		stops: stops.map(({ lat, lng, ...s }) => ({
+			...s,
+			position: `${lat}, ${lng}`,
+		})),
+	};
 };
 
 test("every sample tour passes the admin's checks", () => {
 	for (const t of SAMPLE) {
 		const r = checkTour(form(t));
 		assert.ok(r.ok, `${t.id}: ${JSON.stringify(!r.ok && r.errors)}`);
+		// Saving without touching the route leaves it as it was.
+		assert.deepEqual(r.value.content.stops, t.content.stops);
+		assert.deepEqual(
+			JSON.parse(JSON.stringify(r.value.content.itinerary)),
+			JSON.parse(JSON.stringify(t.content.itinerary)),
+		);
 	}
+});
+
+test("the route: positions on the map, days at a stop that exists", () => {
+	const base = form(SAMPLE[0]);
+	const stop = { name: "Carmelo", day: "", position: "34.0° S 58.284° W" };
+	const day = { stop: 0, place: "", title: "Bodegas", text: "", stay: "" };
+	const ok = checkTour({ ...base, stops: [stop], itinerary: [day] });
+	assert.ok(ok.ok);
+	assert.deepEqual(ok.value.content.stops, [
+		{ name: "Carmelo", lat: -34, lng: -58.284 },
+	]);
+	assert.deepEqual(ok.value.content.itinerary, [
+		{ stop: 0, place: "Carmelo", title: "Bodegas", text: "" },
+	]);
+
+	const bad = checkTour({
+		...base,
+		stops: [stop, { name: "", position: "" }, { ...stop, position: "40, 3" }],
+		itinerary: [
+			{ ...day, stop: 7 },
+			{ ...day, title: "" },
+		],
+	});
+	assert.ok(!bad.ok);
+	assert.deepEqual(Object.keys(bad.errors).sort(), [
+		"itinerary.0.stop",
+		"itinerary.1.title",
+		"stops.1.name",
+		"stops.1.position",
+		"stops.2.position",
+	]);
+
+	// A new tour sends no stops: its own place becomes the only one.
+	const fresh = checkTour({ ...base, stops: [], itinerary: [] });
+	assert.ok(fresh.ok);
+	assert.equal(fresh.value.content.stops.length, 1);
+	assert.equal(fresh.value.content.stops[0].name, SAMPLE[0].data.place);
 });
 
 test("bad tour input is refused field by field", () => {

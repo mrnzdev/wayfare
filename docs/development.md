@@ -136,7 +136,7 @@ Los comandos de base de datos nombran `--config wrangler.jsonc --env staging`: d
 - Varias agencias: cada una con su cuenta de Mercado Pago (OAuth de Mercado Pago en lugar de un token por variable).
 - «Mis viajes» recuerda reservas por dispositivo (localStorage). Con emails, mandar un enlace de acceso para verlas en cualquier lado.
 - Si aparecen bots guardando lugares, el mismo chequeo en `holdSeats` (hoy solo en la lista de espera y el checkout).
-- En el panel: recorrido (paradas del mapa), itinerario y opiniones; borrar tours; varias agencias (hoy `AGENCY` está en código y la base ya separa por `agency_id`).
+- En el panel: opiniones; borrar tours; varias agencias (hoy `AGENCY` está en código y la base ya separa por `agency_id`).
 - Idiomas EN/PT: no hay selector hasta que existan las traducciones (un control que no hace nada confunde).
 - Fotos propias de la agencia (R2 / Cloudflare Images) en lugar de las de Wikimedia Commons.
 - Páginas de términos y condiciones, privacidad y "Nosotros".

@@ -108,6 +108,20 @@ export function parseCoords(coords: string) {
 	return { lat: -Number.parseFloat(m[1]), lng: -Number.parseFloat(m[2]) };
 }
 
+/** Where a stop can be: what the route map shows (west, south, east, north). */
+export const STOP_BOUNDS = [-64, -39, -47, -26] as const;
+
+/** A stop's position as staff write it: "34.47° S 57.84° W", or "-34.47, -57.84" as Google Maps copies it. */
+export function parsePosition(text: string) {
+	const m = text.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+	const pos = m ? { lat: Number(m[1]), lng: Number(m[2]) } : parseCoords(text);
+	if (!pos) return null;
+	const [w, s, e, n] = STOP_BOUNDS;
+	return pos.lat >= s && pos.lat <= n && pos.lng >= w && pos.lng <= e
+		? pos
+		: null;
+}
+
 /**
  * A tour from its stored row and its departures (sorted by date). Sold out, spots and the
  * guaranteed/few badge follow from the departures, so the admin can't make them disagree.

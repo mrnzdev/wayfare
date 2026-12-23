@@ -4,7 +4,7 @@ import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { AGENCY } from "#/data/agency";
 import { accessToken, isSameOrigin, verifyAccessJwt } from "#/lib/access";
 import type { BookingStatus, Contact, Payment } from "#/lib/bookings";
-import { parseCoords, type Tour, type TourContent } from "#/lib/catalog";
+import type { Tour, TourContent } from "#/lib/catalog";
 import { type ManifestBooking, manifest, type Seats } from "#/lib/manifest";
 import {
 	checkDeparture,
@@ -123,16 +123,10 @@ export const saveTour = createServerFn({ method: "POST" })
 			};
 		if (!data.create && !existing)
 			return { ok: false, errors: { slug: "Ese tour ya no existe." } };
-		// Stops, itinerary and reviews aren't edited here yet: keep what the tour had. A new tour starts
-		// with its own place as the only stop.
-		const pos = parseCoords(tourData.coords) ?? { lat: 0, lng: 0 };
-		const kept: Omit<TourContent, keyof typeof content> = existing
+		// Reviews aren't edited here yet: keep what the tour had.
+		const kept: Pick<TourContent, "reviews"> = existing
 			? JSON.parse(existing.content)
-			: {
-					stops: [{ name: tourData.place, ...pos, day: "Destino" }],
-					itinerary: [],
-					reviews: [],
-				};
+			: { reviews: [] };
 		const json = [
 			JSON.stringify(tourData),
 			JSON.stringify({ ...kept, ...content }),
