@@ -48,10 +48,17 @@ const requireAdmin = createServerOnlyFn(async (write: boolean) => {
 
 export type Saved = { ok: true; id: string } | { ok: false; errors: Errors };
 
-export const adminSession = createServerFn().handler(async () => ({
-	...(await requireAdmin(false)),
-	agency: AGENCY.name,
-}));
+/** Who's signed in, and how many bookings are sent but unpaid (the number on the panel's menu). */
+export const adminSession = createServerFn().handler(async () => {
+	const who = await requireAdmin(false);
+	const unpaid = await (await db())
+		.prepare(
+			"SELECT count(*) AS n FROM bookings WHERE agency_id = ? AND status = 'received'",
+		)
+		.bind(AGENCY.id)
+		.first<{ n: number }>();
+	return { ...who, agency: AGENCY.name, unpaid: unpaid?.n ?? 0 };
+});
 
 export type AdminTour = { tour: Tour; published: boolean };
 

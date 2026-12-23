@@ -1,11 +1,8 @@
-import { Link, useRouter } from "@tanstack/react-router";
-import { Search } from "lucide-react";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import { H1, H2, Lead } from "#/components/page";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
-import { Input } from "#/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "#/components/ui/toggle-group";
 import {
 	cap,
@@ -21,7 +18,14 @@ import {
 	setBookingStatus,
 	type WaitlistEntry,
 } from "#/server/admin";
-import { Confirm, ContactActions, deadline, people } from "./parts";
+import {
+	Confirm,
+	ContactActions,
+	deadline,
+	PageHeader,
+	people,
+	SearchBox,
+} from "./parts";
 
 // Mercado Pago's payment types, and "manual" for one staff marked as paid.
 const PAY: Record<string, string> = {
@@ -33,17 +37,27 @@ const PAY: Record<string, string> = {
 	manual: "Marcada a mano",
 };
 
-type View = "waiting" | "lapsed" | "confirmed" | "cancelled" | "all";
-const VIEWS: { value: View; label: string }[] = [
+export type View =
+	| "waiting"
+	| "lapsed"
+	| "confirmed"
+	| "cancelled"
+	| "all"
+	| "waitlist";
+export const VIEWS: { value: View; label: string }[] = [
 	{ value: "waiting", label: "Esperando pago" },
 	{ value: "lapsed", label: "Pago vencido" },
 	{ value: "confirmed", label: "Pagadas" },
 	{ value: "cancelled", label: "Canceladas" },
 	{ value: "all", label: "Todas" },
+	{ value: "waitlist", label: "Lista de espera" },
 ];
 
 /** Which view a booking belongs to. A payment that ran out has its own: it needs a decision. */
-function viewOf(b: AdminBooking, now: string): Exclude<View, "all"> {
+function viewOf(
+	b: AdminBooking,
+	now: string,
+): Exclude<View, "all" | "waitlist"> {
 	if (b.status === "received")
 		return (b.holdUntil ?? "") > now ? "waiting" : "lapsed";
 	return b.status === "confirmed" ? "confirmed" : "cancelled";
@@ -97,35 +111,58 @@ function BookingItem(p: {
 		c?.companions.map((t) => t.name.trim()).filter(Boolean) ?? [];
 	return (
 		<li
-			className={`grid gap-x-6 gap-y-3 px-4 py-5 sm:px-5 md:grid-cols-[1fr_auto] ${p.view === "cancelled" ? "text-muted-foreground" : ""}`}
+			className={`grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-3 px-4 py-4 sm:px-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.1fr)_auto] ${p.view === "cancelled" ? "text-muted-foreground" : ""}`}
 		>
-			<div className="flex min-w-0 flex-col gap-1">
-				<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-					<span className="font-semibold">{c?.name ?? b.code}</span>
-					<Status b={b} view={p.view} />
-				</div>
-				<span>
-					<Link
-						to="/admin/tours/$id"
-						params={{ id: b.tourId }}
-						className="rounded-sm text-foreground underline decoration-line-strong underline-offset-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-					>
-						{b.tourTitle}
-					</Link>
-					, {formatDate(b.date)}, {people(b.adults, b.children)}
-				</span>
+			{/* Who */}
+			<div className="flex min-w-0 flex-col items-start gap-1">
+				<span className="font-semibold">{c?.name ?? b.code}</span>
 				{companions.length ? (
 					<span className="text-small text-muted-foreground">
 						Con {companions.join(", ")}
 					</span>
 				) : null}
+				<Status b={b} view={p.view} />
+			</div>
+			{/* What they booked */}
+			<div className="flex min-w-0 flex-col gap-0.5 max-lg:col-span-2 max-lg:row-start-2">
+				<Link
+					to="/admin/tours/$id"
+					params={{ id: b.tourId }}
+					className="w-fit rounded-sm text-foreground underline decoration-line-strong underline-offset-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+				>
+					{b.tourTitle}
+				</Link>
+				<span className="text-small">
+					{cap(formatDate(b.date))}, {people(b.adults, b.children)}
+				</span>
 				<span className="text-small text-muted-foreground">
 					<span className="font-mono">{b.code}</span>, reservó el{" "}
 					{formatDate(b.createdAt.slice(0, 10))}
-					{c ? `, ${c.email}` : ""}
 				</span>
-				{c && p.view !== "cancelled" ? (
-					<div className="mt-2">
+			</div>
+			{/* Money */}
+			<div className="flex flex-col items-end text-right">
+				<span className="font-semibold tabular-nums">
+					{formatMoney(b.total)}
+				</span>
+				{b.payment && !b.paidWithoutSeats ? (
+					<span className="text-small text-muted-foreground">
+						{PAY[b.payment.method] ?? b.payment.method}
+						{b.payment.installments > 1
+							? `, ${b.payment.installments} cuotas`
+							: ""}
+					</span>
+				) : null}
+			</div>
+			{b.paidWithoutSeats ? (
+				<p className="col-span-full text-small text-danger">
+					Pagó con Mercado Pago cuando ya no había lugar. Ofrecele otra fecha o
+					devolvele el pago.
+				</p>
+			) : null}
+			{p.view === "cancelled" ? null : (
+				<div className="col-span-full flex flex-wrap items-center gap-2">
+					{c ? (
 						<ContactActions
 							name={c.name}
 							email={c.email}
@@ -133,51 +170,32 @@ function BookingItem(p: {
 							subject={`Tu reserva ${b.code}`}
 							message={message}
 						/>
-					</div>
-				) : null}
-			</div>
-			<div className="flex flex-col gap-3 md:items-end">
-				<div className="flex flex-col md:items-end">
-					<span className="font-semibold tabular-nums">
-						{formatMoney(b.total)}
-					</span>
-					{b.paidWithoutSeats ? (
-						<span className="max-w-60 text-small text-muted-foreground md:text-right">
-							Pagó con Mercado Pago cuando ya no había lugar. Ofrecele otra
-							fecha o devolvele el pago.
-						</span>
-					) : b.payment ? (
-						<span className="text-small text-muted-foreground">
-							{PAY[b.payment.method] ?? b.payment.method}
-							{b.payment.installments > 1
-								? `, ${b.payment.installments} cuotas`
-								: ""}
-						</span>
 					) : null}
-				</div>
-				{b.status === "received" || b.status === "confirmed" ? (
-					<div className="flex flex-wrap gap-2">
+					<div className="ml-auto flex flex-wrap gap-1">
+						<Button
+							size="sm"
+							variant="ghost"
+							disabled={p.busy}
+							aria-label={`Cancelar la reserva ${b.code}`}
+							onClick={() => p.onAnswer({ b, status: "cancelled" })}
+						>
+							Cancelar
+						</Button>
 						{/* Marking it paid by hand would record a cash payment that never happened. */}
 						{b.status === "received" && !b.paidWithoutSeats ? (
 							<Button
 								size="sm"
+								variant="secondary"
 								disabled={p.busy}
+								aria-label={`Marcar pagada la reserva ${b.code}`}
 								onClick={() => p.onAnswer({ b, status: "confirmed" })}
 							>
 								Marcar pagada
 							</Button>
 						) : null}
-						<Button
-							size="sm"
-							variant="outline"
-							disabled={p.busy}
-							onClick={() => p.onAnswer({ b, status: "cancelled" })}
-						>
-							Cancelar
-						</Button>
 					</div>
-				) : null}
-			</div>
+				</div>
+			)}
 		</li>
 	);
 }
@@ -185,15 +203,22 @@ function BookingItem(p: {
 export default function AdminBookingsPage({
 	bookings,
 	waitlist,
+	ver,
 }: {
 	bookings: AdminBooking[];
 	waitlist: WaitlistEntry[];
+	ver?: View;
 }) {
 	const router = useRouter();
+	const navigate = useNavigate();
 	const now = new Date().toISOString();
 	const views = bookings.map((b) => viewOf(b, now));
 	const count = (v: View) =>
-		v === "all" ? bookings.length : views.filter((x) => x === v).length;
+		v === "all"
+			? bookings.length
+			: v === "waitlist"
+				? waitlist.length
+				: views.filter((x) => x === v).length;
 	const waiting = count("waiting");
 	const lapsed = count("lapsed");
 	// Paid without seats is a lapsed booking too, but the lead tells it apart (it needs another answer).
@@ -202,9 +227,10 @@ export default function AdminBookingsPage({
 		(b, i) => views[i] === "lapsed" && !b.paidWithoutSeats,
 	).length;
 	// Open on what needs an answer; everything when nothing does.
-	const [view, setView] = useState<View>(
+	const [initial] = useState<View>(
 		waiting ? "waiting" : lapsed ? "lapsed" : "all",
 	);
+	const view = ver ?? initial;
 	const [query, setQuery] = useState("");
 	const [asking, setAsking] = useState<Answer | null>(null);
 	const [busy, setBusy] = useState<string | null>(null);
@@ -238,35 +264,28 @@ export default function AdminBookingsPage({
 
 	return (
 		<>
-			<div className="flex flex-col gap-2">
-				<H1 className="text-h1">Reservas</H1>
-				<Lead>
-					{waiting
-						? `${plural(waiting, "reserva espera", "reservas esperan")} que el viajero pague.`
-						: "Ninguna está esperando un pago."}
-					{unpaid
-						? ` ${plural(unpaid, "pago venció", "pagos vencieron")}: escribiles o cancelalas.`
-						: ""}
-					{seatless
-						? ` ${plural(seatless, "viajero pagó", "viajeros pagaron")} cuando ya no había lugar: ofreceles otra fecha o devolveles el pago.`
-						: ""}
-				</Lead>
-			</div>
+			<PageHeader
+				title="Reservas"
+				lead={
+					[
+						waiting &&
+							`${plural(waiting, "reserva espera", "reservas esperan")} que el viajero pague.`,
+						unpaid &&
+							`${plural(unpaid, "pago venció", "pagos vencieron")}: escribiles o cancelalas.`,
+						seatless &&
+							`${plural(seatless, "viajero pagó", "viajeros pagaron")} cuando ya no había lugar.`,
+					]
+						.filter(Boolean)
+						.join(" ") || "Ninguna está esperando un pago."
+				}
+			/>
 			<div className="mt-6 flex flex-col gap-4">
-				<div className="relative max-w-md">
-					<Search
-						className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
-						aria-hidden
-					/>
-					<Input
-						type="search"
-						aria-label="Buscar reservas"
-						placeholder="Código, nombre, email o teléfono"
-						value={query}
-						onChange={(e) => setQuery(e.target.value)}
-						className="pl-10"
-					/>
-				</div>
+				<SearchBox
+					label="Buscar reservas"
+					placeholder="Código, nombre, email o teléfono"
+					value={query}
+					onChange={setQuery}
+				/>
 				{query.trim() ? (
 					<p className="text-small text-muted-foreground" aria-live="polite">
 						{shown.length
@@ -274,28 +293,40 @@ export default function AdminBookingsPage({
 							: "Ninguna reserva coincide. Probá con el código (WF-…) o parte del nombre."}
 					</p>
 				) : (
-					<ToggleGroup
-						variant="chip"
-						aria-label="Mostrar"
-						className="flex-wrap"
-						value={[view]}
-						onValueChange={(v) => v[0] && setView(v[0] as View)}
-					>
-						{VIEWS.filter(
-							(f) => f.value !== "lapsed" || lapsed || view === "lapsed",
-						).map((f) => (
-							<ToggleGroupItem key={f.value} value={f.value}>
-								{f.label}
-								<span className="opacity-70 tabular-nums">
-									{count(f.value)}
-								</span>
-							</ToggleGroupItem>
-						))}
-					</ToggleGroup>
+					// One line that scrolls sideways on phones, edge to edge.
+					<div className="-mx-(--gutter-page) overflow-x-auto px-(--gutter-page) py-1 [scrollbar-width:none]">
+						<ToggleGroup
+							variant="chip"
+							aria-label="Mostrar"
+							value={[view]}
+							onValueChange={(v) =>
+								v[0] &&
+								navigate({
+									to: "/admin/reservas",
+									search: { ver: v[0] as View },
+									replace: true,
+									resetScroll: false,
+								})
+							}
+						>
+							{VIEWS.filter(
+								(f) => f.value !== "lapsed" || lapsed || view === "lapsed",
+							).map((f) => (
+								<ToggleGroupItem key={f.value} value={f.value}>
+									{f.label}
+									<span className="opacity-70 tabular-nums">
+										{count(f.value)}
+									</span>
+								</ToggleGroupItem>
+							))}
+						</ToggleGroup>
+					</div>
 				)}
 			</div>
-			{shown.length ? (
-				<ul className="mt-6 divide-y rounded-lg border">
+			{view === "waitlist" && !query.trim() ? (
+				<Waitlist entries={waitlist} />
+			) : shown.length ? (
+				<ul className="mt-4 divide-y rounded-lg border bg-card">
 					{shown.map(({ b, v }) => (
 						<BookingItem
 							key={b.id}
@@ -307,7 +338,7 @@ export default function AdminBookingsPage({
 					))}
 				</ul>
 			) : query.trim() ? null : (
-				<p className="mt-6 rounded-lg border border-dashed p-8 text-center text-muted-foreground">
+				<p className="mt-4 rounded-lg border border-dashed p-8 text-center text-muted-foreground">
 					{bookings.length
 						? "Ninguna con este estado."
 						: "Todavía no hay reservas. Cuando alguien reserve, aparece acá."}
@@ -337,7 +368,6 @@ export default function AdminBookingsPage({
 				onConfirm={answer}
 				onClose={() => setAsking(null)}
 			/>
-			<Waitlist entries={waitlist} />
 		</>
 	);
 }
@@ -356,6 +386,7 @@ const monthLabel = (m: string) =>
 function Waitlist({ entries }: { entries: WaitlistEntry[] }) {
 	const router = useRouter();
 	const [busy, setBusy] = useState<string | null>(null);
+	const [asking, setAsking] = useState<WaitlistEntry | null>(null);
 	async function remove(w: WaitlistEntry) {
 		const key = `${w.tourId}|${w.email}`;
 		setBusy(key);
@@ -367,24 +398,18 @@ function Waitlist({ entries }: { entries: WaitlistEntry[] }) {
 			toast.error((e as Error).message);
 		} finally {
 			setBusy(null);
+			setAsking(null);
 		}
 	}
 	return (
-		<section
-			id="lista-de-espera"
-			aria-labelledby="wait-h"
-			className="mt-14 flex scroll-mt-24 flex-col gap-2"
-		>
-			<H2 id="wait-h" className="text-h3">
-				Lista de espera
-			</H2>
-			<p className="text-muted-foreground">
+		<section aria-label="Lista de espera" className="mt-4 flex flex-col gap-4">
+			<p className="max-w-prose text-small text-muted-foreground">
 				{entries.length
-					? "Piden que les avisen cuando se libere un lugar o abras una fecha. Les llega un email solo, una vez por fecha; sacalos de la lista cuando reserven o ya no quieran."
+					? "Les llega un email solo cuando se libera un lugar o abrís una fecha, una vez por fecha. Sacalos de la lista cuando reserven o ya no quieran."
 					: "Nadie está esperando lugar."}
 			</p>
 			{entries.length ? (
-				<ul className="mt-4 divide-y rounded-lg border">
+				<ul className="divide-y rounded-lg border bg-card">
 					{entries.map((w) => {
 						const key = `${w.tourId}|${w.email}`;
 						const message = `Hola, te escribimos de ${AGENCY.name}: hay lugar en ${w.tourTitle}. Reservá en ${AGENCY.domain}/tours/${w.tourId}`;
@@ -423,7 +448,7 @@ function Waitlist({ entries }: { entries: WaitlistEntry[] }) {
 										size="sm"
 										variant="ghost"
 										disabled={busy === key}
-										onClick={() => remove(w)}
+										onClick={() => setAsking(w)}
 									>
 										Quitar de la lista
 									</Button>
@@ -433,6 +458,19 @@ function Waitlist({ entries }: { entries: WaitlistEntry[] }) {
 					})}
 				</ul>
 			) : null}
+			<Confirm
+				action={asking}
+				busy={!!busy}
+				danger
+				title={() => "¿Quitar de la lista de espera?"}
+				text={(w) =>
+					`${w.email} deja de recibir avisos cuando haya lugar en ${w.tourTitle}.`
+				}
+				confirm="Quitar"
+				keep="Volver"
+				onConfirm={remove}
+				onClose={() => setAsking(null)}
+			/>
 		</section>
 	);
 }
