@@ -19,7 +19,7 @@
   "send_email": [{ "name": "EMAIL" }],
   // Trip and coupon reminders (src/server/reminders.ts), once a day: 12:00 UTC is 9:00 in Montevideo.
   "triggers": { "crons": ["0 12 * * *"] },
-  // Cloudflare Access in front of /admin: set both in production (see README). Unset, the admin only
+  // Cloudflare Access in front of /admin: set both in production (see docs/development.md). Unset, the admin only
   // opens on the local dev server.
   "vars": {
     "ACCESS_TEAM_DOMAIN": "",
