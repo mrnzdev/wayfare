@@ -12,13 +12,13 @@ import {
 	SectionHeader,
 } from "#/components/page";
 import { Page, TourCardFor, useCatalog } from "#/components/site";
-import { Button } from "#/components/ui/button";
 import {
 	Accordion,
 	AccordionContent,
 	AccordionItem,
 	AccordionTrigger,
 } from "#/components/ui/accordion";
+import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "#/components/ui/toggle-group";
 import {

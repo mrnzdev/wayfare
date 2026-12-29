@@ -63,6 +63,7 @@ export function Turnstile(p: {
 			token ? w.ok(token) : w.no(new Error(FAILED));
 	};
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: s never changes and settle only touches s; render again only for another action
 	useEffect(() => {
 		let gone = false;
 		load().then(
